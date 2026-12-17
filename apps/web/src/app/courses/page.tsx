@@ -49,9 +49,11 @@ export default async function CoursesPage() {
       <main className="mx-auto max-w-md px-4 pb-12 pt-6 md:max-w-6xl md:px-6 md:pt-12">
         <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Courses</h1>
         <p className="mt-2 max-w-2xl text-muted md:text-lg">
-          The {golf} public courses BookOn checks for tee times
+          {golf} public courses
           {venues > 0 ? `, and ${venues} golf sims and driving ranges` : ""}. Pick one to see
-          what&apos;s free over the next two weeks, or sort by price, free times or rating.
+          what&apos;s free over the next two weeks, or sort by price, free times or rating. Where
+          BookOn can&apos;t show live times, you&apos;ll find a link to the club&apos;s booking
+          page.
         </p>
         <CourseDirectory
           areas={areas}
@@ -69,6 +71,7 @@ export default async function CoursesPage() {
                     ? "Driving range"
                     : `${c.holes} holes`,
               venue: c.kind !== "course",
+              live: c.live,
               area: c.area,
               areaName: areaName(c.area),
               latitude: c.latitude,

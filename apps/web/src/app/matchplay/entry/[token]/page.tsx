@@ -21,7 +21,7 @@ import { Bracket } from "@/components/matchplay/bracket";
 import { SiteHeader } from "@/components/site-header";
 import { Notice, primaryButton, secondaryButton, textInput } from "@/components/ui";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 import { bracketSides, sideLabel } from "@/lib/matchplay";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +49,7 @@ export default async function MatchplayEntryPage({
   const query = await searchParams;
   let entry = await mpEntryByToken(db, token);
   if (!entry) notFound();
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   // Back from Stripe: check the payment went through, in case its message hasn't arrived yet.
   if (ctx && entry.status === "checkout") entry = await checkMpCheckout(ctx, entry);
   const now = ctx?.now ?? new Date();

@@ -26,7 +26,7 @@ export default async function AdminUsers({
     <>
       <PageTitle
         title="Users"
-        intro="Everyone with an account. Groups come from what each person can do: club owners and staff are added on the club's page, coaches through their listing, and you are the only admin."
+        intro="Everyone with an account. Groups come from what each person can do: club owners and staff are added on the club's page, and you are the only admin."
       />
       {query.deleted && (
         <div className="mb-4">

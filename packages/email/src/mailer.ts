@@ -19,10 +19,8 @@ export const DEFAULT_ALERTS_FROM = "BookOn alerts <alerts@bookon.au>";
 /** Which kind of email a link is from, by where it goes. */
 function campaignFor(path: string): string | null {
   // Sign-in links, click-throughs to clubs, calendar files and downloads stay as they are.
-  if (/^\/(auth|go|calendar|api|dev)(\/|$)|\.(ics|csv)(\?|$)/.test(path)) return null;
+  if (/^\/(auth|go|api|dev)(\/|$)|\.(ics|csv)(\?|$)/.test(path)) return null;
   if (path.startsWith("/alerts")) return "alert";
-  if (path.startsWith("/lessons") || path.startsWith("/coach")) return "lesson";
-  if (path.startsWith("/sessions")) return "group-session";
   if (path.startsWith("/entries") || path.startsWith("/competitions")) return "event";
   if (path.startsWith("/matchplay")) return "matchplay";
   if (path.startsWith("/club")) return "club";

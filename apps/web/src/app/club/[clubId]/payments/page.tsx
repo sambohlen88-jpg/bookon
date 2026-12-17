@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/form";
 import { Notice, primaryButton, secondaryButton, textInput } from "@/components/ui";
 import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 
 /** The club's payments for event entries (Milestone 21). Only the owner can change them. */
 export default async function ClubPayments({
@@ -20,7 +20,7 @@ export default async function ClubPayments({
   const { clubId } = await params;
   const { club, role } = await requireClub(clubId, `/club/${clubId}/payments`);
   const query = await searchParams;
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   // Back from Stripe, or part-way through: ask Stripe whether the account is ready now.
   if (ctx && club.paymentAccountId && !club.paymentsReady) {
     try {

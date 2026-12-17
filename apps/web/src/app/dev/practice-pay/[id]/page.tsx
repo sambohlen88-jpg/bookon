@@ -1,34 +1,22 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { formatPerthDay, formatPerthTime, formatPrice, perthDate } from "@bookon/core";
-import {
-  coachById,
-  entryById,
-  entryTotalCents,
-  eventById,
-  groupBookingById,
-  groupBookingTotalCents,
-  groupSessionById,
-  lessonById,
-  lessonTotalCents,
-  compById,
-  mpEntryById,
-} from "@bookon/db";
+import { compById, entryById, entryTotalCents, eventById, mpEntryById } from "@bookon/db";
 import { practicePay, practiceLeave } from "@/app/dev/practice-pay/[id]/actions";
 import { SiteHeader } from "@/components/site-header";
 import { Notice, primaryButton, secondaryButton } from "@/components/ui";
 import { getDb } from "@/lib/db";
-import { lessonPayments } from "@/lib/lessons";
+import { bookingPayments } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Practice checkout · BookOn", robots: { index: false } };
 
 /**
  * Stands in for Stripe's checkout page on a local database with no Stripe
- * keys, so booking a lesson or group session can be tried without moving money.
+ * keys, so entering a competition or match play can be tried without moving money.
  */
 export default async function PracticePayPage({ params }: { params: Promise<{ id: string }> }) {
-  if ((await lessonPayments())?.kind !== "practice") notFound();
+  if ((await bookingPayments())?.kind !== "practice") notFound();
   const db = getDb();
   const { id } = await params;
   const now = new Date();
@@ -70,7 +58,7 @@ export default async function PracticePayPage({ params }: { params: Promise<{ id
             <form action={practicePay}>
               <input type="hidden" name="id" value={id} />
               <button type="submit" className={`${primaryButton} w-full`}>
-                {checkout.group ? "Pay" : "Hold"} {formatPrice(checkout.totalCents)} (practice)
+                Pay {formatPrice(checkout.totalCents)} (practice)
               </button>
             </form>
             <form action={practiceLeave}>
@@ -90,12 +78,11 @@ export default async function PracticePayPage({ params }: { params: Promise<{ id
   );
 }
 
-/** A lesson, group booking, event or match play entry at checkout, as the practice page shows it. */
+/** An event or match play entry at checkout, as the practice page shows it. */
 async function practiceCheckout(
   db: ReturnType<typeof getDb>,
   id: string,
 ): Promise<{
-  group: boolean;
   title: string;
   startTime: Date | null;
   item: string;
@@ -105,27 +92,11 @@ async function practiceCheckout(
   status: string;
   expiresAt: Date | null;
 } | null> {
-  const lesson = await lessonById(db, id);
-  if (lesson) {
-    const coach = await coachById(db, lesson.coachId);
-    return {
-      group: false,
-      title: `${lesson.rate.name}, ${lesson.rate.minutes} min with ${coach?.profile?.name}`,
-      startTime: lesson.startTime,
-      item: "Lesson",
-      itemCents: lesson.lessonCents,
-      feeCents: lesson.feeCents,
-      totalCents: lessonTotalCents(lesson),
-      status: lesson.status,
-      expiresAt: lesson.checkoutExpiresAt,
-    };
-  }
   const entry = await entryById(db, id);
   if (entry) {
     const event = await eventById(db, entry.eventId);
     if (!event) return null;
     return {
-      group: true,
       title: event.title,
       startTime: event.firstStart,
       item: `Entry fees, ${entry.playerCount} ${entry.playerCount === 1 ? "player" : "players"}`,
@@ -141,7 +112,6 @@ async function practiceCheckout(
     const comp = await compById(db, mp.compId);
     if (!comp) return null;
     return {
-      group: true,
       title: comp.title,
       startTime: null,
       item: `Entry fees, ${mp.players.length} ${mp.players.length === 1 ? "player" : "players"}`,
@@ -152,19 +122,5 @@ async function practiceCheckout(
       expiresAt: mp.checkoutExpiresAt,
     };
   }
-  const booking = await groupBookingById(db, id);
-  const session = booking ? await groupSessionById(db, booking.sessionId) : null;
-  if (!booking || !session) return null;
-  const coach = await coachById(db, session.coachId);
-  return {
-    group: true,
-    title: `${session.title} with ${coach?.profile?.name}`,
-    startTime: session.startTime,
-    item: `${booking.spots} ${booking.spots === 1 ? "spot" : "spots"}`,
-    itemCents: booking.spotsCents,
-    feeCents: booking.feeCents,
-    totalCents: groupBookingTotalCents(booking),
-    status: booking.status,
-    expiresAt: booking.checkoutExpiresAt,
-  };
+  return null;
 }

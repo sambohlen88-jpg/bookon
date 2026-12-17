@@ -6,7 +6,7 @@ import {
   perthDate,
 } from "@bookon/core";
 import type { MatchplayComp, MatchplayEntry } from "@bookon/db";
-import { detailMessage as message } from "./lesson-emails";
+import { detailMessage as message } from "./templates";
 import type { EmailMessage } from "./mailer";
 
 /** Emails about match play competitions (Milestone 22). */

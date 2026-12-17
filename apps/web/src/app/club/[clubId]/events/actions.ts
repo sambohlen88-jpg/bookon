@@ -25,7 +25,7 @@ import {
 import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
 import { parseEventForm } from "@/lib/event-form";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 
 /**
  * Club events in the club portal (Milestone 21). Every action checks the
@@ -47,7 +47,7 @@ async function teamEvent(formData: FormData) {
 }
 
 async function context(page: string) {
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   if (!ctx) go(page, { problem: "Payments through BookOn aren't available right now." });
   return ctx!;
 }

@@ -1,5 +1,5 @@
 {
-  "id": "cs_test_a1lesson",
+  "id": "cs_test_a1entry",
   "object": "checkout.session",
   "mode": "payment",
   "status": "open",
@@ -10,6 +10,6 @@
   "client_reference_id": "booking-id",
   "customer_email": "golfer@example.com",
   "expires_at": 1792901800,
-  "url": "https://checkout.stripe.com/c/pay/cs_test_a1lesson",
+  "url": "https://checkout.stripe.com/c/pay/cs_test_a1entry",
   "metadata": { "booking": "booking-id" }
 }

@@ -4,11 +4,10 @@ import { siteNav } from "./site-nav";
 describe("the site menu", () => {
   const sections = siteNav({ baysHref: "/search?play=bays" });
 
-  it("has the five sections, each with links, and no Find a tee time at the top level", () => {
+  it("has the four sections, each with links, and no Find a tee time at the top level", () => {
     expect(sections.map((s) => s.label)).toEqual([
       "Courses",
       "Competitions",
-      "Coaching",
       "News",
       "For golf clubs",
     ]);

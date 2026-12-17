@@ -156,3 +156,68 @@ export function searchUrlFor(site: string, params: SearchParams): string {
   }
   return `${site}/search?${query}`;
 }
+
+/**
+ * An email with a greeting, paragraphs, a table of details and a button: the
+ * shape most BookOn emails take (events, match play, news, the weekly summary).
+ */
+export function detailMessage(input: {
+  to: string;
+  subject: string;
+  greeting: string;
+  paragraphs: (string | null | undefined | false)[];
+  details?: [string, string | null | undefined][];
+  link?: { href: string; label: string };
+  /** Smaller links under the button, such as "Add to calendar". */
+  links?: { href: string; label: string }[];
+  after?: (string | null | undefined | false)[];
+}): EmailMessage {
+  const clean = (list: (string | null | undefined | false)[] = []) =>
+    list.filter((p): p is string => Boolean(p));
+  const paragraphs = clean(input.paragraphs);
+  const after = clean(input.after);
+  const details = (input.details ?? []).filter((d): d is [string, string] => Boolean(d[1]));
+  return {
+    to: input.to,
+    subject: input.subject,
+    text: [
+      input.greeting,
+      "",
+      ...paragraphs.flatMap((p) => [p, ""]),
+      ...(details.length ? [...details.map(([k, v]) => `${k}: ${v}`), ""] : []),
+      ...(input.link ? [`${input.link.label}: ${input.link.href}`, ""] : []),
+      ...(input.links ?? []).flatMap((l) => [`${l.label}: ${l.href}`, ""]),
+      ...after.flatMap((p) => [p, ""]),
+      SENDER,
+    ].join("\n"),
+    html: layout(
+      `<p style="margin:0 0 16px">${escape(input.greeting)}</p>
+${paragraphs.map((p) => `<p style="margin:0 0 16px">${escape(p)}</p>`).join("\n")}
+${
+  details.length
+    ? `<table style="margin:0 0 16px;border-collapse:collapse;font-size:15px">${details
+        .map(
+          ([k, v]) =>
+            `<tr><td style="padding:2px 12px 2px 0;color:#5b6b62;vertical-align:top">${escape(k)}</td><td style="padding:2px 0">${escape(v)}</td></tr>`,
+        )
+        .join("")}</table>`
+    : ""
+}
+${input.link ? `<p style="margin:0 0 16px">${button(input.link.href, input.link.label)}</p>` : ""}
+${
+  input.links?.length
+    ? `<p style="margin:0 0 16px;font-size:15px">${input.links
+        .map((l) => `<a href="${escape(l.href)}" style="color:#1f6f43">${escape(l.label)}</a>`)
+        .join(" &middot; ")}</p>`
+    : ""
+}
+${after.map((p) => `<p style="margin:0 0 16px;font-size:14px;color:#5b6b62">${escape(p)}</p>`).join("\n")}`,
+      escape(SENDER),
+    ),
+  };
+}
+
+/** "Sat 24 Oct, 9:00 am", for when a booking or event starts. */
+export function bookingWhen(start: Date): string {
+  return `${formatPerthDay(perthDate(start))}, ${formatPerthTime(start)}`;
+}

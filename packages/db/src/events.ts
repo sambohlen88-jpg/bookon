@@ -23,7 +23,7 @@ import {
 } from "./schema";
 
 /**
- * Club events (Milestone 21). Like lessons, these functions only move an
+ * Club events (Milestone 21). These functions only move an
  * entry or event from the state they expect; @bookon/payments moves the
  * money first and then calls them.
  */

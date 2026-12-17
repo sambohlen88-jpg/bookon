@@ -1,6 +1,6 @@
 /**
- * Calendar files (iCalendar, RFC 5545) for coaches' calendar apps and
- * golfers' "Add to calendar" (Milestone 16). Apple Calendar, Google Calendar
+ * Calendar files (iCalendar, RFC 5545) for golfers' "Add to calendar"
+ * (Milestone 16). Apple Calendar, Google Calendar
  * and Outlook all read these.
  */
 
@@ -16,7 +16,7 @@ export interface CalendarEvent {
   status?: "CONFIRMED" | "TENTATIVE" | "CANCELLED";
 }
 
-/** Every BookOn event's UID ends with this, so reading a coach's calendar can skip BookOn's own lessons. */
+/** Every BookOn event's UID ends with this. */
 export const BOOKON_UID_SUFFIX = "@bookon";
 
 /** "20261024T010000Z" */
@@ -68,7 +68,7 @@ export function icsCalendar(input: {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//BookOn//Lessons//EN",
+    "PRODID:-//BookOn//Events//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeText(input.name)}`,
@@ -109,15 +109,4 @@ export function googleCalendarEventLink(e: CalendarEvent): string {
   if (e.description) p.set("details", e.description);
   if (e.location) p.set("location", e.location);
   return `https://calendar.google.com/calendar/render?${p}`;
-}
-
-/** Links that add a calendar subscription to each app, from its https address. */
-export function calendarSubscribeLinks(httpsUrl: string, name: string) {
-  const webcal = httpsUrl.replace(/^https?:\/\//, "webcal://");
-  return {
-    /** Apple Calendar (iPhone, iPad and Mac), and most other calendar apps. */
-    apple: webcal,
-    google: `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}`,
-    outlook: `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(httpsUrl)}&name=${encodeURIComponent(name)}`,
-  };
 }

@@ -11,7 +11,7 @@ import {
   withdrawMpByGolfer,
 } from "@bookon/payments";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 
 /**
  * A player's own match play page (Milestone 22). The link in their emails is
@@ -25,7 +25,7 @@ async function fromLink(formData: FormData) {
   const page = `/matchplay/entry/${encodeURIComponent(token)}`;
   const back = (query: Record<string, string>): never =>
     redirect(`${page}?${new URLSearchParams(query)}`);
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   if (!ctx) back({ problem: "This isn't available right now. Please contact the club." });
   return { entry: entry!, ctx: ctx!, back };
 }

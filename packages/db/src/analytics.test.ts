@@ -106,9 +106,9 @@ describe("recording", () => {
     expect(
       await recordPageView(db, view("v2", "/", { userAgent: "Googlebot/2.1" }), at(0)),
     ).toBeNull();
-    await recordPageView(db, view("v2", "/lessons/s3cretT0kenValue"), at(1));
+    await recordPageView(db, view("v2", "/entries/s3cretT0kenValue"), at(1));
     const rows = await db.select().from(pageViews);
-    expect(rows.map((r) => r.path)).toEqual(["/lessons/:link"]);
+    expect(rows.map((r) => r.path)).toEqual(["/entries/:link"]);
   });
 
   it("counts a desktop browser on a phone-sized screen as a phone", async () => {
@@ -312,7 +312,8 @@ describe("reports", () => {
 
   it("runs the booking and account reports", async () => {
     const funnels = await bookingFunnels(handle.db, day);
-    expect(funnels.lessons).toHaveLength(6);
+    expect(funnels.events).toHaveLength(4);
+    expect(funnels.matchplay).toHaveLength(3);
     expect((await accountReport(handle.db, day, "day")).series).toHaveLength(1);
   });
 

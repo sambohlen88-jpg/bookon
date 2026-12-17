@@ -10,7 +10,8 @@ export async function alertFormData(
 ): Promise<{ courses: AlertFormCourse[]; options: AlertFormOptions }> {
   const today = perthDate(now);
   const courses = (await listSearchableCourses(db))
-    .filter((c) => c.kind === "course")
+    // Only courses with live times: a paused MiClub course has nothing to watch (Milestone 29).
+    .filter((c) => c.kind === "course" && c.live)
     .map((c) => ({
       slug: c.slug,
       name: c.name,

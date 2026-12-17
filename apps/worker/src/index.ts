@@ -7,13 +7,12 @@
  *   record --course <slug> [--days <n>]       one pass, saving raw pages to recordings/
  *   alerts                                    email alert matches from data already stored
  *   weather                                   refresh course forecasts from MET Norway
- *   lessons                                   close unpaid lesson checkouts, lapse unanswered requests
- *   calendars                                 re-read coaches' own calendar links for busy times
+ *   bookings                                  tidy club event and match play entries (checkouts, reminders, refunds)
  *   analytics                                 delete old page views; Monday's summary email to the admin
  *   newsletter                                copy newsletter sign-ups and unsubscribes to Mailchimp
  *
- * poll and run email alert matches, tidy lesson bookings and re-read coaches' calendars after each pass. run also keeps
- * the weather fresh.
+ * poll and run email alert matches and tidy event and match play entries after each pass. run also
+ * keeps the weather fresh.
  */
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -26,7 +25,6 @@ import {
   isLocalDatabaseUrl,
   seedIfEmpty,
   seedSampleArticles,
-  seedSampleCoaches,
   type Database,
   type PollableCourse,
 } from "@bookon/db";
@@ -37,17 +35,10 @@ import {
   siteUrl,
   vapidKeys,
 } from "@bookon/email";
-import {
-  paymentProvider,
-  tidyEvents,
-  tidyGroups,
-  tidyLessons,
-  tidyMatchplay,
-} from "@bookon/payments";
+import { paymentProvider, tidyEvents, tidyMatchplay } from "@bookon/payments";
 import { sendAlertNotifications } from "./alerts";
 import { syncNewsletter } from "./newsletter";
 import { analyticsUpkeep } from "./analytics";
-import { refreshCoachCalendars } from "./calendars";
 import { loadConfig } from "./config";
 import type { HttpClient } from "@bookon/core";
 import { pollAll, type PollResult } from "./poll";
@@ -78,9 +69,6 @@ try {
 }
 // A new database (say, after deleting the local one) gets the courses without `pnpm db:seed`.
 if (await seedIfEmpty(handle.db)) console.log("[worker] New database: added the courses.");
-// Made-up coaches to show the Coaches pages, on local databases only (never a hosted one).
-if (isLocalDatabaseUrl(config.databaseUrl) && (await seedSampleCoaches(handle.db)) > 0)
-  console.log("[worker] Added 3 sample coaches (local database only).");
 // Example news articles (Milestone 24) on local databases; hosted ones add them from Admin, News.
 if (isLocalDatabaseUrl(config.databaseUrl) && (await seedSampleArticles(handle.db, new Date())) > 0)
   console.log("[worker] Added the example news articles (local database only).");
@@ -151,16 +139,13 @@ async function alertsOnce() {
 }
 
 /**
- * Lesson bookings (Milestone 15): release holds the coach didn't answer in time,
- * and free times left at checkout. Group sessions (Milestone 19): call off
- * sessions short of their minimum 24 hours before, and refund anyone on a
- * cancelled session. Club events (Milestone 21): tell clubs when entries
+ * Club events (Milestone 21): tell clubs when entries
  * close, remind entrants the day before, and refund anyone on a cancelled
  * event. Match play (Milestone 22): let undisputed results stand, remind
  * players before play-by dates and tell clubs about overdue matches. Never
  * stops the worker either.
  */
-async function lessonsOnce() {
+async function bookingsOnce() {
   const payments = paymentProvider(process.env, {
     site: siteUrl(),
     localDatabase: isLocalDatabaseUrl(config.databaseUrl),
@@ -174,14 +159,6 @@ async function lessonsOnce() {
       site: siteUrl(),
       now: new Date(),
     };
-    const result = await tidyLessons(ctx);
-    if (result.closed || result.lapsed)
-      console.log(`[lessons] ${result.closed} checkouts closed, ${result.lapsed} requests lapsed`);
-    const groups = await tidyGroups(ctx);
-    if (groups.closed || groups.calledOff || groups.goingAhead || groups.refunded)
-      console.log(
-        `[groups] ${groups.closed} checkouts closed, ${groups.calledOff} called off, ${groups.goingAhead} going ahead, ${groups.refunded} refunded`,
-      );
     const events = await tidyEvents(ctx);
     if (events.closed || events.notices || events.reminders || events.refunded)
       console.log(
@@ -193,23 +170,7 @@ async function lessonsOnce() {
         `[matchplay] ${mp.decided} results stood, ${mp.reminders} reminders, ${mp.overdue} overdue, ${mp.closed} checkouts closed, ${mp.refunded} refunded`,
       );
   } catch (error) {
-    console.error("[lessons] could not tidy lesson bookings", error);
-  }
-}
-
-/** Coaches' own calendars, for times they're busy (Milestone 16). Never stops the worker either. */
-async function calendarsOnce() {
-  try {
-    const result = await refreshCoachCalendars(handle.db, {
-      userAgent: config.userAgent,
-      now: new Date(),
-    });
-    if (result.read || result.failed)
-      console.log(
-        `[calendars] ${result.read} read, ${result.fresh} still fresh, ${result.failed} failed`,
-      );
-  } catch (error) {
-    console.error("[calendars] could not read coaches' calendars", error);
+    console.error("[bookings] could not tidy event and match play entries", error);
   }
 }
 
@@ -268,14 +229,11 @@ try {
   if (command === "poll") {
     await pollOnce(http);
     await alertsOnce();
-    await lessonsOnce();
-    await calendarsOnce();
+    await bookingsOnce();
   } else if (command === "alerts") {
     await alertsOnce();
-  } else if (command === "lessons") {
-    await lessonsOnce();
-  } else if (command === "calendars") {
-    await calendarsOnce();
+  } else if (command === "bookings") {
+    await bookingsOnce();
   } else if (command === "weather") {
     await weatherOnce();
   } else if (command === "analytics") {
@@ -297,15 +255,14 @@ try {
       await weatherOnce();
       await pollOnce(http);
       await alertsOnce();
-      await lessonsOnce();
-      await calendarsOnce();
+      await bookingsOnce();
       await analyticsOnce();
       await newsletterOnce();
       await new Promise((resolve) => setTimeout(resolve, intervalMs));
     }
   } else {
     throw new Error(
-      `Unknown command "${command}". Use poll, run, record, alerts, lessons, calendars, weather, analytics or newsletter.`,
+      `Unknown command "${command}". Use poll, run, record, alerts, bookings, weather, analytics or newsletter.`,
     );
   }
 } finally {

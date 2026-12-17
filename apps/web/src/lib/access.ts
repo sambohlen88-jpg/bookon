@@ -6,7 +6,6 @@ import {
   clubById,
   clubRole,
   clubsForEmail,
-  coachForEmail,
   sessionForToken,
   type Actor,
   type Author,
@@ -145,21 +144,17 @@ export async function currentAccess(): Promise<{
   user: User | null;
   admin: boolean;
   clubs: number;
-  /** Has a coach listing. */
-  coach: boolean;
   /** Writes news (Milestone 24). */
   author: boolean;
 }> {
   const current = await session().catch(() => null);
-  if (!current) return { user: null, admin: false, clubs: 0, coach: false, author: false };
+  if (!current) return { user: null, admin: false, clubs: 0, author: false };
   const clubs = await clubsForEmail(getDb(), current.user.email).catch(() => []);
-  const coach = await coachForEmail(getDb(), current.user.email).catch(() => null);
   const author = await authorFor(getDb(), current.user.id).catch(() => null);
   return {
     user: current.user,
     admin: isAdminEmail(current.user.email),
     clubs: clubs.length,
-    coach: Boolean(coach),
     author: Boolean(author),
   };
 }

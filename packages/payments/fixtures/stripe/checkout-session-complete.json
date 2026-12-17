@@ -1,10 +1,10 @@
 {
-  "id": "cs_test_a1lesson",
+  "id": "cs_test_a1entry",
   "object": "checkout.session",
   "mode": "payment",
   "status": "complete",
   "payment_status": "unpaid",
-  "payment_intent": "pi_3Qlesson",
+  "payment_intent": "pi_3Qentry",
   "amount_total": 9250,
   "currency": "aud",
   "client_reference_id": "booking-id",

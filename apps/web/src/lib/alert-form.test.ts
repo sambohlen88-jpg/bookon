@@ -5,9 +5,10 @@ import { alertValues, newAlertValues, parseAlertForm } from "./alert-form";
 // 9 am Perth, Tuesday 27 October 2026.
 const now = perthToUtc("2026-10-27", "09:00");
 const courses = [
-  { slug: "collier-park", kind: "course" as const },
-  { slug: "kennedy-bay", kind: "course" as const },
-  { slug: "outtabounds", kind: "simulator" as const },
+  { slug: "collier-park", kind: "course" as const, live: true },
+  { slug: "kennedy-bay", kind: "course" as const, live: true },
+  { slug: "wembley", kind: "course" as const, live: false },
+  { slug: "outtabounds", kind: "simulator" as const, live: true },
 ];
 
 function form(values: Record<string, string | string[]>): FormData {
@@ -53,6 +54,23 @@ describe("parseAlertForm (Milestone 28)", () => {
       now,
     );
     expect(filters).toMatchObject({ courseSlugs: ["kennedy-bay"], holes: null, near: null });
+  });
+
+  it("leaves out paused courses, as there are no times to watch (Milestone 29)", () => {
+    const { filters, problems } = parseAlertForm(
+      form({ ...when, where: "courses", course: ["wembley"] }),
+      courses,
+      now,
+    );
+    expect(filters).toBeNull();
+    expect(problems).toEqual(["Pick at least one course."]);
+    expect(
+      parseAlertForm(
+        form({ ...when, where: "courses", course: ["wembley", "collier-park"] }),
+        courses,
+        now,
+      ).filters,
+    ).toMatchObject({ courseSlugs: ["collier-park"] });
   });
 
   it("says what's missing", () => {

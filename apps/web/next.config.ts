@@ -16,6 +16,22 @@ const nextConfig: NextConfig = {
     "/s/**": ["./src/fonts/**", "./src/app/icon.svg"],
     "/news/**": ["./src/fonts/**", "./src/app/icon.svg"],
   },
+  // Coaching was removed in Milestone 29: its old addresses go to the home page, not an error.
+  // Temporary redirects, so browsers don't remember them if these addresses are ever used again.
+  async redirects() {
+    return [
+      "/coaches",
+      "/coaches/:path*",
+      "/coaching",
+      "/coaching/:path*",
+      "/coach",
+      "/coach/:path*",
+      "/lessons/:path*",
+      "/sessions/:path*",
+      "/calendar/:path*",
+      "/golf/golf-lessons-perth",
+    ].map((source) => ({ source, destination: "/", permanent: false }));
+  },
   async headers() {
     return [
       {

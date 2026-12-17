@@ -598,7 +598,7 @@ async function alertReport(db: Database, span: DateSpan) {
   };
 }
 
-/* Coaching, events and match play */
+/* Club events and match play */
 
 export interface FunnelStep {
   label: string;
@@ -611,15 +611,6 @@ export async function bookingFunnels(db: Database, span: DateSpan) {
   const [r] = await rows<Record<string, unknown>>(
     db,
     sql`select
-          (select count(distinct visitor_id) from page_views where ${views} and section = 'Find a coach') as directory,
-          (select count(distinct visitor_id) from page_views where ${views} and section = 'Coach page') as coach_page,
-          (select count(distinct visitor_id) from page_views where ${views} and section = 'Lesson booking') as book_page,
-          (select count(*) from lesson_bookings where ${made}) as lesson_started,
-          (select count(*) from lesson_bookings where ${made} and status not in ('checkout', 'abandoned')) as lesson_paid,
-          (select count(*) from lesson_bookings where ${made} and status = 'confirmed') as lesson_confirmed,
-          (select count(distinct visitor_id) from page_views where ${views} and section = 'Group session') as group_page,
-          (select count(*) from group_bookings where ${made}) as group_started,
-          (select count(*) from group_bookings where ${made} and status in ('paid', 'cancelled')) as group_paid,
           (select count(distinct visitor_id) from page_views where ${views} and section = 'Competitions') as comps_page,
           (select count(distinct visitor_id) from page_views where ${views} and section = 'Event page') as event_page,
           (select count(*) from event_entries where ${made}) as event_started,
@@ -631,19 +622,6 @@ export async function bookingFunnels(db: Database, span: DateSpan) {
   );
   const step = (label: string, key: string): FunnelStep => ({ label, count: n(r?.[key]) });
   return {
-    lessons: [
-      step("Visited Find a coach", "directory"),
-      step("Viewed a coach's page", "coach_page"),
-      step("Opened lesson booking", "book_page"),
-      step("Went to pay", "lesson_started"),
-      step("Paid (card held)", "lesson_paid"),
-      step("Confirmed by the coach", "lesson_confirmed"),
-    ],
-    groups: [
-      step("Viewed a group session", "group_page"),
-      step("Went to pay", "group_started"),
-      step("Paid", "group_paid"),
-    ],
     events: [
       step("Visited Competitions", "comps_page"),
       step("Viewed an event", "event_page"),
@@ -655,11 +633,6 @@ export async function bookingFunnels(db: Database, span: DateSpan) {
       step("Started an entry", "mp_started"),
       step("Entered", "mp_entered"),
     ],
-    coachContacts: await countBy(
-      db,
-      sql`select method as label, count(*) as count from coach_contacts
-          where ${within(sql`at`, span)} group by method order by count desc`,
-    ),
   };
 }
 

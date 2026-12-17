@@ -12,10 +12,10 @@ const TABS = [
     match: (p: string) => p.startsWith("/courses"),
   },
   {
-    href: "/coaches",
-    label: "Coaches",
-    icon: "coach",
-    match: (p: string) => p.startsWith("/coaches"),
+    href: "/competitions",
+    label: "Events",
+    icon: "trophy",
+    match: (p: string) => p.startsWith("/competitions") || p.startsWith("/matchplay"),
   },
   {
     href: "/account?tab=alerts",
@@ -39,13 +39,7 @@ const TABS = [
 export function PhoneTabs() {
   const path = usePathname();
   const tab = useSearchParams().get("tab");
-  if (
-    path.startsWith("/admin") ||
-    path.startsWith("/club/") ||
-    path === "/club" ||
-    path === "/coach"
-  )
-    return null;
+  if (path.startsWith("/admin") || path.startsWith("/club/") || path === "/club") return null;
   return (
     <nav
       aria-label="Menu"
@@ -87,12 +81,14 @@ function Icon({ name }: { name: (typeof TABS)[number]["icon"] }) {
         <path d="M3 21h9" />
       </>
     ),
-    // A golf club and ball.
-    coach: (
+    // A trophy.
+    trophy: (
       <>
-        <path d="M15 3l-6 15" />
-        <path d="M9 18h-4" />
-        <circle cx="17" cy="19" r="2" />
+        <path d="M8 4h8v5a4 4 0 0 1-8 0z" />
+        <path d="M8 6H5a3 3 0 0 0 3 4" />
+        <path d="M16 6h3a3 3 0 0 1-3 4" />
+        <path d="M12 13v4" />
+        <path d="M8 20h8" />
       </>
     ),
     bell: (

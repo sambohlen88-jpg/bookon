@@ -26,7 +26,7 @@ export function HeaderNav({
   signedIn,
 }: {
   sections: NavSection[];
-  /** Admin, My club, My coaching, Write: only those this person has. */
+  /** Admin, My club, Write: only those this person has. */
   account: AccountLink[];
   signedIn: boolean;
 }) {

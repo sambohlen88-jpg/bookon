@@ -140,3 +140,27 @@ export function zonedToUtc(
   guess = wall - offsetAt(guess);
   return new Date(guess);
 }
+
+/** Monday first. Index 0 is Monday (day 1). */
+export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+/** Perth weekday of a date, 1 = Monday … 7 = Sunday. */
+export function isoWeekday(date: string): number {
+  const day = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+/** "14:05" in Perth, the 24-hour clock form used in forms and comparisons. */
+export function perthClock(instant: Date): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Australia/Perth",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(instant);
+}
+
+/** "Tue" for a Perth date. */
+export function dayLabel(date: string): string {
+  return WEEKDAYS[isoWeekday(date) - 1]!;
+}

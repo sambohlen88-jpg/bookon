@@ -1,8 +1,7 @@
-import { MATCHPLAY_MAX_ENTRIES, perthDate } from "@bookon/core";
+import { MATCHPLAY_MAX_ENTRIES, perthClock, perthDate } from "@bookon/core";
 import type { MatchplayComp } from "@bookon/db";
 import { Field, TextArea, fieldLabel } from "@/components/form";
 import { primaryButton, textInput } from "@/components/ui";
-import { perthClock } from "@/lib/coaches";
 
 const radio = "size-5 accent-brand";
 const option = "flex min-h-11 items-center gap-2";

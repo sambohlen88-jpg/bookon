@@ -6,13 +6,13 @@ import { PageTitle, Pill, tableClass, tdClass, thClass } from "@/components/admi
 import { Notice, primaryButton } from "@/components/ui";
 import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 
 /** A club's events (Milestone 21): what's coming up, entries so far, and putting on a new one. */
 export default async function ClubEvents({ params }: { params: Promise<{ clubId: string }> }) {
   const { clubId } = await params;
   const { club } = await requireClub(clubId, `/club/${clubId}/events`);
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   const now = ctx?.now ?? new Date();
   const ready = ctx ? await clubTakesEntries(ctx, club) : false;
   const events = await eventsForClub(getDb(), club.id, now);

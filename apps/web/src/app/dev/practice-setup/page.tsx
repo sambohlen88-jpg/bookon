@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { safeNextPath } from "@bookon/db";
 import { SiteHeader } from "@/components/site-header";
 import { primaryButton } from "@/components/ui";
-import { lessonPayments } from "@/lib/lessons";
+import { bookingPayments } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -18,10 +18,10 @@ export default async function PracticeSetupPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  if ((await lessonPayments())?.kind !== "practice") notFound();
+  if ((await bookingPayments())?.kind !== "practice") notFound();
   const query = await searchParams;
-  // Only ever back to this site's coach page.
-  const back = safeNextPath(query.return) ?? "/coach";
+  // Only ever back to a page on this site.
+  const back = safeNextPath(query.return) ?? "/club";
 
   return (
     <>
@@ -35,11 +35,11 @@ export default async function PracticeSetupPage({
         </h1>
         <p className="mt-2">
           {query.dashboard
-            ? "On the real site, this opens the coach's Stripe dashboard: their payments, payouts to their bank, and receipts."
-            : "On the real site, Stripe asks the coach for their name, date of birth, address, ABN (if they have one), a photo of their ID and their bank account. BookOn never sees any of it."}
+            ? "On the real site, this opens the club's Stripe dashboard: their payments, payouts to their bank, and receipts."
+            : "On the real site, Stripe asks the club for its business details, ABN, the details of the person setting it up, and the club's bank account. BookOn never sees any of it."}
         </p>
         <Link href={back} className={`${primaryButton} mt-6 w-full`}>
-          {query.dashboard ? "Back to My coaching" : "Finish setup (practice)"}
+          {query.dashboard ? "Back to My club" : "Finish setup (practice)"}
         </Link>
       </main>
     </>

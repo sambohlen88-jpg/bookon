@@ -32,32 +32,22 @@ describe("page names", () => {
       path: "/courses/point-walter",
       section: "Course page",
     });
-    expect(pageName("/coaches/sam-pro/book")?.section).toBe("Lesson booking");
+    expect(pageName("/competitions")?.section).toBe("Competitions");
     expect(pageName("/something-new")?.section).toBe("Other");
     expect(pageName("/news/summer-golf")?.section).toBe("News article");
   });
 
   it("never stores the token in a private link", () => {
-    expect(pageName("/lessons/abcDEF123secret")).toEqual({
-      path: "/lessons/:link",
-      section: "Lesson booking (golfer's page)",
-    });
+    expect(pageName("/entries/abcDEF123secret")?.path).toBe("/entries/:link");
     expect(pageName("/matchplay/entry/tok_123456789")?.path).toBe("/matchplay/entry/:link");
     expect(pageName("/clubs/join/tok/details")?.path).toBe("/clubs/join/:link");
     expect(pageName("/matchplay/0b4c2f9e-0000-4000-8000-000000000000")?.section).toBe("Match play");
   });
 
   it("leaves out the portals", () => {
-    for (const p of [
-      "/admin",
-      "/admin/reports",
-      "/club/x/events",
-      "/coach",
-      "/coach/calendar",
-      "/write/new",
-    ])
+    for (const p of ["/admin", "/admin/reports", "/club/x/events", "/write/new"])
       expect(analyticsExcluded(p)).toBe(true);
-    for (const p of ["/clubs", "/coaches", "/coaching", "/courses"])
+    for (const p of ["/clubs", "/courses", "/competitions"])
       expect(analyticsExcluded(p)).toBe(false);
     expect(pageName("/admin/analytics")).toBeNull();
   });

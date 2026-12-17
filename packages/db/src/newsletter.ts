@@ -15,6 +15,7 @@ export const NEWSLETTER_CONSENT =
 export const NEWSLETTER_SOURCES = {
   signin: "Signing in",
   account: "My account",
+  // Lessons and group sessions were sources until coaching was removed (Milestone 29).
   lesson: "Booking a lesson",
   "group-session": "Booking a group session",
   event: "Entering an event",

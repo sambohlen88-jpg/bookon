@@ -135,6 +135,12 @@ export async function createAlertFromSearch(formData: FormData) {
   // Alerts are for tee times only, for now.
   if (form.play === "bays") redirect(back);
   const filters = toSearchParams(form, now);
+  // Only courses with live times can be watched (paused MiClub courses, Milestone 29).
+  if (filters.courseSlugs) {
+    const live = new Set(known.filter((c) => c.live).map((c) => c.slug));
+    filters.courseSlugs = filters.courseSlugs.filter((s) => live.has(s));
+    if (filters.courseSlugs.length === 0) redirect(back);
+  }
   // Golfers who allowed notifications on a device get them for new alerts too.
   const push = (await listPushSubscriptions(db, user.id)).length > 0;
   const result = await createAlert(db, {

@@ -1,12 +1,20 @@
 # Launch checklist
 
-Things that must be done before BookOn launches publicly (SPEC section 11, Milestone 29). Claude Code is asked, in `CLAUDE.md`, to raise these with the owner before any launch work.
+Things that must be done before BookOn launches publicly (SPEC section 11: the launch comes after the booking system core, club websites, the marketplace and a pilot). Claude Code is asked, in `CLAUDE.md`, to raise these with the owner before any launch work.
+
+## The two-part business (Milestone 29)
+
+- [ ] **Pricing for clubs:** the setup fee, any monthly fee, and BookOn's commission on bookings made through bookon.au. Ask your accountant about GST on each.
+- [ ] **A pilot club** for the booking system, and when it runs alongside its current system.
+- [ ] **Booking system terms for clubs** (what BookOn provides, uptime, who owns the club's data, ending the agreement) and **booking terms for golfers** (cancellations and refunds are the club's rules), reviewed by a lawyer before the pilot.
+- [ ] Decide what happens to MiClub courses in the directory if MiClub never agrees to an integration: keep the "Check availability" links, or take them off.
+- [ ] Coaching was removed in Milestone 29. The worker drops its tables when it next starts (migration `0023_remove_coaching`), including any coach listings on the hosted database. Nothing to do unless you want a copy first: if so, export the coach tables from Supabase before the next deploy.
 
 ## Platform access (owner asked to be reminded)
 
 Data is read from public booking pages with the owner's approval, ahead of formal permission. Before full launch, get verified access or written permission from each platform:
 
-- [ ] **MiClub: reading paused on 27 October 2026.** MiClub replied that it doesn't endorse automated reading of timesheets and isn't taking new integrations until about the end of Q1 2027 (details in `docs/platforms.md`). To do: fill in MiClub's Third-Party Integration Request Form, send the reply, and decide how MiClub courses show until then.
+- [ ] **MiClub: reading paused on 27 October 2026.** MiClub replied that it doesn't endorse automated reading of timesheets and isn't taking new integrations until about the end of Q1 2027 (details in `docs/platforms.md`). You've replied. Since Milestone 29, MiClub courses show "Check availability" (a link to the club's booking page) instead of times. To do: fill in MiClub's Third-Party Integration Request Form if you still want an integration.
 - [ ] **MiClub** (Perth, owned by Northstar). Ask for read access to the live feed that powers TeeNet. Covers Collier Park, Fremantle Public, Whaleback, Wembley and other MiClub courses.
 - [ ] **Sagacity Golf** (Quick18). Ask for API or feed access. Covers Hamersley.
 - [ ] **Lightspeed Golf** (Chronogolf), only if a BookOn course turns out to use it. Apply for the [Partner API](https://partner-api.docs.chronogolf.com/). The Chronogolf pages for Marangaroo, The Cut and Point Walter now return 404, so they may be on MiClub instead.
@@ -20,13 +28,8 @@ Data is read from public booking pages with the owner's approval, ahead of forma
 - [ ] **Weather.** Check the worker logs `[weather] N updated` on the host. MET Norway asks that our user agent names us and gives a contact (it does: `BOOKON_CONTACT_EMAIL`), and that the credit "Weather from MET Norway" stays wherever forecasts show.
 - [ ] The privacy policy mentions Near me: the phone's location is rounded to about a kilometre, used for that search only and never saved.
 
-## Coaches (Milestone 12)
+## Social accounts
 
-- [ ] **The sample coaches never reach a hosted database.** They're only added when the database is local (`isLocalDatabaseUrl`). If a hosted database ever shows "Sample profile", delete those coaches in admin.
-- [ ] Decide how PGA membership is checked (PGA of Australia's "Find a PGA Professional", or asking PGA for a way to confirm members), and who does it.
-- [ ] Coach listing terms: what coaches agree to when they list, and that BookOn isn't party to lessons. The consent wording is `COACH_CONSENT` in `packages/db/src/coaches.ts`.
-- [ ] The privacy policy covers coach contact details shown publicly and the counting of WhatsApp, email and call taps.
-- [x] Paying for lessons through BookOn: built in Milestone 15 with Stripe Connect. The items left are under "Lesson payments" below.
 - [ ] BookOn's Instagram, Facebook and TikTok addresses entered in Admin, Settings.
 
 ## Unbooked tee times (Milestone 13)
@@ -41,28 +44,16 @@ Data is read from public booking pages with the owner's approval, ahead of forma
 - [ ] Once the site is on its real domain: add it to Google Search Console, submit `/sitemap.xml`, and check a few `/golf/...` pages with the URL inspection tool.
 - [ ] Read the wording on the `/golf` pages (`apps/web/src/lib/seo-pages.ts`) and change anything that doesn't sound like BookOn.
 
-## Lesson payments (Milestone 15)
+## Payments (Stripe Connect)
 
-- [ ] **Stripe account in BookOn's name**, with Connect turned on (Express accounts, Australia). Going live needs your ABN, ID and bank account. Fill in the Connect branding (name, icon, colour) so coaches see "BookOn" during setup.
-- [ ] **Try it in Stripe test mode first** on your Mac (steps in `docs/m15-review.md`), including a coach setting up with Stripe's test details and a full book, accept and refund.
+- [ ] **Stripe account in BookOn's name**, with Connect turned on (Express accounts, Australia). Going live needs your ABN, ID and bank account. Fill in the Connect branding (name, icon, colour) so clubs see "BookOn" during setup.
 - [ ] Set `STRIPE_SECRET_KEY` (live) and `STRIPE_WEBHOOK_SECRET` on the website host and the worker. In the Stripe dashboard, add a webhook to `https://<site>/api/stripe/webhook` for `checkout.session.completed` and `checkout.session.expired`, and a Connect webhook for `account.updated`.
-- [ ] **Lesson booking terms** (the coach terms in `LESSON_PAYMENT_TERMS`, `packages/db/src/lessons.ts`, and the golfer's cancellation rule on the booking page) reviewed by a lawyer, including what happens if a coach doesn't turn up. Changing the coach terms means bumping `LESSON_PAYMENT_TERMS_VERSION`.
-- [ ] **GST:** check with your accountant whether BookOn's booking fee needs GST (once BookOn is registered) and how Stripe's fees are recorded.
-- [ ] Privacy policy: a golfer's name, email and mobile go to the coach they book; Stripe processes card details.
+- [ ] **GST:** check with your accountant whether BookOn's booking fee and commission need GST (once BookOn is registered) and how Stripe's fees are recorded.
 - [ ] Decide who handles disputes and chargebacks (Stripe emails the account owner).
-- [ ] Check the fee covers costs: with a $2.50 fee BookOn keeps about 60c on a $90 lesson after Stripe's card fee, less Connect's per-account and payout fees. Change it in Admin, Settings.
 
-## Coach calendars (Milestone 16)
+## WA holiday dates (Milestone 19)
 
-- [ ] **Try a real calendar link on the hosted site** (Google's secret address, an iCloud public calendar and an Outlook published calendar), and subscribe to a coach's BookOn link from an iPhone and from Google Calendar. Calendar apps can't reach a computer at home, so this needs the site hosted (with the site password on, `/calendar/` links still work for calendar apps).
-- [ ] Privacy policy: BookOn reads a coach's calendar link for busy times only (start and end), and keeps no event names or details.
-- [ ] Coaches' calendar links are private. If a coach's link leaks, they can make a new BookOn link in My calendar, and reset their own calendar's secret address in Google, iCloud or Outlook.
-
-## Special rates and group sessions (Milestone 19)
-
-- [ ] **WA holiday dates:** 2027 school term dates were preliminary when added. Check them against the Department of Education's final list, and add 2028 public and school holidays in Admin, Settings once WA publishes them. Until then, 2028 days get the standard price (and the 2027-28 summer holidays stop at 31 December 2027).
-- [ ] **Group session terms** reviewed by a lawyer with the lesson terms: charged on booking, full refund up to 24 hours before, called off and refunded if the minimum isn't reached, coach cancellations refunded in full. The coach terms (`LESSON_PAYMENT_TERMS`, version 2 since Milestone 20) now cover group sessions, and coaches agree again in My coaching.
-- [ ] Try a group booking and a called-off session in Stripe test mode (refunds use the same Stripe calls as lessons).
+- [ ] 2027 school term dates were preliminary when added. Check them against the Department of Education's final list, and add 2028 public and school holidays in Admin, Settings once WA publishes them. They'll price holiday tee times in the booking system.
 
 ## Course ratings (Milestone 20)
 
@@ -78,7 +69,7 @@ Data is read from public booking pages with the owner's approval, ahead of forma
 - [ ] **Privacy policy:** entrants' names, email and mobile go to the club; players' names show on the public start sheet once it's published; member numbers go to the club only.
 - [ ] Decide what to tell clubs about Stripe's fees: BookOn's booking fee covers Stripe's card fee, and clubs get their full entry fees.
 - [ ] Ask each club to set a **contact email** in their details, which gets new-entry emails. Without one, they go to the club's owners on BookOn.
-- [ ] GST on the event booking fee, with the lesson fee (ask your accountant).
+- [ ] GST on the event booking fee (ask your accountant).
 
 ## Match play (Milestone 22)
 
@@ -106,11 +97,6 @@ Data is read from public booking pages with the owner's approval, ahead of forma
 - [ ] Add BookOn's Instagram, Facebook and TikTok in Admin, Settings, so articles show "Follow BookOn".
 - [ ] Authors: tell them pictures must be their own or used with permission (the editor asks them to confirm each upload, with their name).
 
-## Coach places, travel and lesson types (Milestone 26)
-
-- [ ] **Ask live coaches to check their listing** once: each lesson's type is guessed from its name until they save again, and coaches who go to golfers can now tick "happy to travel".
-- [ ] Privacy policy: it now says where a golfer would like the lesson goes to the coach (it may be a home address). Include it in the lawyer's review.
-
 ## Newsletter (Milestone 27)
 
 - [ ] **Mailchimp account** with one audience for BookOn news. Mailchimp asks for a postal address for the footer of every newsletter (a PO box is fine), and the Spam Act asks for the sender's details: BookOn and the ABN.
@@ -118,7 +104,7 @@ Data is read from public booking pages with the owner's approval, ahead of forma
 - [ ] Set `MAILCHIMP_API_KEY` and `MAILCHIMP_AUDIENCE_ID` on the worker and the website, and `MAILCHIMP_WEBHOOK_SECRET` on the website (`openssl rand -hex 24`).
 - [ ] In Mailchimp, add a webhook to `https://bookon.au/api/mailchimp/webhook?key=<the secret>` for unsubscribes, cleaned addresses, subscribes and profile email changes, from the subscriber and from the account.
 - [ ] Check Admin, Newsletter shows "Up to date" after the worker's next pass, and that unsubscribing in a test newsletter shows there as unsubscribed.
-- [ ] Only email people on this list with marketing. Don't import other lists (club members, coaches' clients) without each person asking.
+- [ ] Only email people on this list with marketing. Don't import other lists (club members, anyone else's customers) without each person asking.
 - [ ] Have the lawyer check the tick box wording and the newsletter part of the privacy policy.
 
 ## Adding and editing alerts (Milestone 28)
@@ -159,5 +145,5 @@ Data is read from public booking pages with the owner's approval, ahead of forma
 
 ## Product
 
-- [ ] Milestones 3 to 7 done, or explicitly deferred by the owner.
+- [ ] The booking system core, club websites, marketplace and pilot done (SPEC section 11, plan from Milestone 30), or explicitly deferred by the owner.
 - [ ] Course coordinates entered, if the distance filter is wanted at launch.

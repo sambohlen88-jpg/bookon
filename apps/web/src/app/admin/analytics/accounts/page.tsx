@@ -30,7 +30,7 @@ export default async function AnalyticsAccounts({
           label="Sign-ins"
           value={formatCount(r.signIns)}
           change={percentChange(r.signIns, b.signIns)}
-          hint="Each device signing in. Includes clubs and coaches."
+          hint="Each device signing in. Includes club staff."
         />
         <StatTile
           label="Favourite courses added"

@@ -13,7 +13,7 @@ import {
   type TeamSize,
 } from "@bookon/core";
 import type { ClubEvent, EventEntry } from "@bookon/db";
-import { detailMessage as message } from "./lesson-emails";
+import { detailMessage as message } from "./templates";
 import type { EmailMessage } from "./mailer";
 
 /** Emails about club events (Milestone 21). */

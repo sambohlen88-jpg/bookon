@@ -6,7 +6,7 @@ import { eventById, joinWaitlist, normaliseEmail, placesTaken } from "@bookon/db
 import { BookingProblem, PaymentError, startEntryCheckout } from "@bookon/payments";
 import { currentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 import { joinNewsletterIfTicked } from "@/lib/newsletter";
 
 /** Enter a club event (Milestone 21): check the team, hold the places, and send them to pay. */
@@ -16,7 +16,7 @@ export async function enterEvent(formData: FormData) {
   const back = (problem: string): never =>
     redirect(`/competitions/${encodeURIComponent(id)}?${new URLSearchParams({ problem })}#enter`);
   const event = await eventById(getDb(), id);
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   if (!event || !ctx) back("Entering through BookOn isn't available right now.");
 
   const players = Array.from({ length: event!.teamSize }, (_, i) => ({

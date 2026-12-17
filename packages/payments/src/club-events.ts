@@ -47,10 +47,10 @@ import {
   eventStartEmail,
   eventWithdrawnClubEmail,
   eventWithdrawnEmail,
-  lessonWhen,
+  bookingWhen,
   type EmailMessage,
 } from "@bookon/email";
-import { BookingProblem, type LessonContext } from "./bookings";
+import { BookingProblem, type PaymentContext } from "./context";
 import { usableAccount } from "./provider";
 
 /**
@@ -71,7 +71,7 @@ function portalLink(site: string, event: Pick<ClubEvent, "id" | "clubId">): stri
   return `${site}/club/${event.clubId}/events/${event.id}`;
 }
 
-async function send(ctx: LessonContext, message: EmailMessage): Promise<void> {
+async function send(ctx: PaymentContext, message: EmailMessage): Promise<void> {
   try {
     await ctx.mailer.send(message);
   } catch (error) {
@@ -80,14 +80,14 @@ async function send(ctx: LessonContext, message: EmailMessage): Promise<void> {
 }
 
 /** Who at the club hears about entries: its contact email, or else its owners. */
-export async function clubInbox(ctx: LessonContext, club: Club): Promise<string[]> {
+export async function clubInbox(ctx: PaymentContext, club: Club): Promise<string[]> {
   if (club.contactEmail) return [club.contactEmail];
   return (await listClubMembers(ctx.db, club.id))
     .filter((m) => m.role === "owner")
     .map((m) => m.email);
 }
 
-async function eventContext(ctx: LessonContext, eventId: string) {
+async function eventContext(ctx: PaymentContext, eventId: string) {
   const event = await eventById(ctx.db, eventId);
   if (!event) throw new Error(`Event ${eventId} is missing`);
   const club = await clubById(ctx.db, event.clubId);
@@ -103,7 +103,7 @@ async function eventContext(ctx: LessonContext, eventId: string) {
 /* Club payments */
 
 /** Whether golfers can enter this club's events and pay right now. */
-export async function clubTakesEntries(ctx: Pick<LessonContext, "db" | "payments">, club: Club) {
+export async function clubTakesEntries(ctx: Pick<PaymentContext, "db" | "payments">, club: Club) {
   const settings = await eventPaymentSettings(ctx.db);
   return (
     settings.enabled &&
@@ -115,20 +115,20 @@ export async function clubTakesEntries(ctx: Pick<LessonContext, "db" | "payments
 
 /** Where to send a club owner to set up (or finish setting up) the club's payment account. */
 export async function clubPaymentsSetupLink(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   club: Club,
   email: string,
   urls: { returnUrl: string; refreshUrl: string },
 ): Promise<string> {
   let accountId = club.paymentAccountId;
   if (!usableAccount(ctx.payments, accountId)) {
-    accountId = await ctx.payments.createAccount({ email, name: club.name, kind: "club" });
+    accountId = await ctx.payments.createAccount({ email, name: club.name });
     await setClubPaymentAccount(ctx.db, club.id, accountId, ctx.now);
   }
   return ctx.payments.onboardingLink(accountId!, urls);
 }
 
-export async function refreshClubPayments(ctx: LessonContext, club: Club): Promise<boolean> {
+export async function refreshClubPayments(ctx: PaymentContext, club: Club): Promise<boolean> {
   if (!usableAccount(ctx.payments, club.paymentAccountId)) return false;
   const ready = await ctx.payments.accountReady(club.paymentAccountId!);
   if (ready !== club.paymentsReady)
@@ -149,7 +149,7 @@ export interface EntryRequest {
 }
 
 /** Check the entry, hold the places, and open the checkout page. Returns where to send the golfer. */
-export async function startEntryCheckout(ctx: LessonContext, request: EntryRequest) {
+export async function startEntryCheckout(ctx: PaymentContext, request: EntryRequest) {
   const { event } = request;
   const club = await clubById(ctx.db, event.clubId);
   if (!club || !(await clubTakesEntries(ctx, club)))
@@ -198,8 +198,8 @@ export async function startEntryCheckout(ctx: LessonContext, request: EntryReque
   try {
     const checkout = await ctx.payments.createCheckout({
       bookingId: entry.id,
-      description: `${event.title} at ${club.name}, ${lessonWhen(event.firstStart)} (${entry.playerCount} ${entry.playerCount === 1 ? "player" : "players"})`,
-      lessonCents: entry.feesCents,
+      description: `${event.title} at ${club.name}, ${bookingWhen(event.firstStart)} (${entry.playerCount} ${entry.playerCount === 1 ? "player" : "players"})`,
+      priceCents: entry.feesCents,
       feeCents: entry.bookingFeeCents,
       accountId: club.paymentAccountId!,
       email: entry.contactEmail,
@@ -218,7 +218,7 @@ export async function startEntryCheckout(ctx: LessonContext, request: EntryReque
 
 /** The golfer has paid. Safe to call more than once. Refunds at once if the event was cancelled meanwhile. */
 export async function entryPaid(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   entryId: string,
   paymentId: string,
 ): Promise<EventEntry | null> {
@@ -252,7 +252,7 @@ export async function entryPaid(
 }
 
 /** Back from the checkout page: check it was paid, in case the webhook is late. */
-export async function checkEntryCheckout(ctx: LessonContext, entry: EventEntry) {
+export async function checkEntryCheckout(ctx: PaymentContext, entry: EventEntry) {
   if (entry.status !== "checkout" || !entry.checkoutId) return entry;
   if (entry.provider !== ctx.payments.kind) return entry;
   const state = await ctx.payments.checkout(entry.checkoutId);
@@ -262,7 +262,7 @@ export async function checkEntryCheckout(ctx: LessonContext, entry: EventEntry) 
 }
 
 /** The golfer came back without paying: free the places now. */
-export async function abandonEntryCheckout(ctx: LessonContext, entry: EventEntry) {
+export async function abandonEntryCheckout(ctx: PaymentContext, entry: EventEntry) {
   if (entry.status !== "checkout") return;
   if (entry.checkoutId && entry.provider === ctx.payments.kind) {
     const state = await ctx.payments.checkout(entry.checkoutId);
@@ -288,7 +288,7 @@ export function entryWithdrawRefund(
 }
 
 /** Tell the waiting list when places free up, while entries are open. */
-export async function notifyWaitlist(ctx: LessonContext, eventId: string): Promise<number> {
+export async function notifyWaitlist(ctx: PaymentContext, eventId: string): Promise<number> {
   const { event, where } = await eventContext(ctx, eventId);
   if (event.status !== "open" || event.entriesClose <= ctx.now) return 0;
   const left =
@@ -317,7 +317,7 @@ export async function notifyWaitlist(ctx: LessonContext, eventId: string): Promi
   return waiting.length;
 }
 
-export async function withdrawEntryByGolfer(ctx: LessonContext, entry: EventEntry) {
+export async function withdrawEntryByGolfer(ctx: PaymentContext, entry: EventEntry) {
   if (entry.status !== "paid" || !entry.paymentId) return null;
   const { event, club, where } = await eventContext(ctx, entry.eventId);
   if (event.firstStart <= ctx.now) return null;
@@ -343,7 +343,7 @@ export async function withdrawEntryByGolfer(ctx: LessonContext, entry: EventEntr
 
 /** The club takes an entry off, with or without a full refund. */
 export async function withdrawEntryByClub(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   entry: EventEntry,
   options: { refund: boolean; note: string | null },
 ) {
@@ -364,7 +364,7 @@ export async function withdrawEntryByClub(
 /* Cancelling an event */
 
 async function refundForCancelledEvent(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   entry: EventEntry,
   event: ClubEvent,
   where: { clubName: string; courseName: string },
@@ -382,7 +382,7 @@ async function refundForCancelledEvent(
 }
 
 /** Refund everyone on cancelled events. Run after cancelling, and by the worker to retry. */
-async function refundCancelledEvents(ctx: LessonContext, eventId?: string): Promise<number> {
+async function refundCancelledEvents(ctx: PaymentContext, eventId?: string): Promise<number> {
   let refunded = 0;
   for (const { entry, event } of await entriesToRefund(ctx.db, eventId)) {
     if (entry.provider !== ctx.payments.kind) continue;
@@ -397,7 +397,7 @@ async function refundCancelledEvents(ctx: LessonContext, eventId?: string): Prom
 }
 
 export async function cancelEventByClub(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   event: ClubEvent,
   note: string | null,
   actor: Actor,
@@ -410,7 +410,7 @@ export async function cancelEventByClub(
 /* Start sheet */
 
 async function tellStart(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   event: ClubEvent,
   where: { clubName: string; courseName: string },
   entries: EventEntry[],
@@ -435,7 +435,7 @@ async function tellStart(
 
 /** Publish the start sheet and email everyone their start. */
 export async function publishStartSheetAndTell(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   event: ClubEvent,
   actor: Actor,
 ): Promise<number> {
@@ -449,7 +449,7 @@ export async function publishStartSheetAndTell(
 
 /** Move an entry to another group. Once published, the moved team is told its new start. */
 export async function moveEntryAndTell(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   event: ClubEvent,
   entryId: string,
   group: number,
@@ -466,7 +466,7 @@ export async function moveEntryAndTell(
 
 /* Worker */
 
-async function closeEntryCheckout(ctx: LessonContext, entry: EventEntry) {
+async function closeEntryCheckout(ctx: PaymentContext, entry: EventEntry) {
   if (entry.checkoutId && entry.provider === ctx.payments.kind && ctx.payments.kind === "stripe") {
     const state = await ctx.payments.checkout(entry.checkoutId);
     if (state.status === "complete" && state.paymentId) {
@@ -483,7 +483,7 @@ async function closeEntryCheckout(ctx: LessonContext, entry: EventEntry) {
  * clubs when entries close, remind entrants the day before, and refund
  * anyone on a cancelled event.
  */
-export async function tidyEvents(ctx: LessonContext) {
+export async function tidyEvents(ctx: PaymentContext) {
   let closed = 0;
   let notices = 0;
   let reminders = 0;

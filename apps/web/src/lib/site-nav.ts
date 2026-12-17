@@ -91,28 +91,6 @@ export function siteNav({ baysHref }: { baysHref: string }): NavSection[] {
       ],
     },
     {
-      id: "coaching",
-      label: "Coaching",
-      href: "/coaches",
-      groups: [
-        {
-          title: "Learn",
-          links: [
-            { href: "/coaches", label: "Find a coach", hint: "PGA pros near you" },
-            {
-              href: "/coaches#sessions",
-              label: "Group sessions",
-              hint: "Clinics and group lessons",
-            },
-          ],
-        },
-        {
-          title: "Coaches",
-          links: [{ href: "/coaching", label: "List your coaching", hint: "Listing is free" }],
-        },
-      ],
-    },
-    {
       id: "news",
       label: "News",
       href: "/news",

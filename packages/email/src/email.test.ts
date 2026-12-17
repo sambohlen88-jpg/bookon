@@ -184,11 +184,11 @@ describe("tagging links in emails", () => {
   });
 
   it("tags links to BookOn's pages with the kind of email", () => {
-    const tagged = tagEmailLinks(message("https://bookon.au/lessons/abc?paid=1#when"), site);
+    const tagged = tagEmailLinks(message("https://bookon.au/entries/abc?paid=1#when"), site);
     expect(tagged.text).toBe(
-      "https://bookon.au/lessons/abc?paid=1&utm_source=bookon&utm_medium=email&utm_campaign=lesson#when",
+      "https://bookon.au/entries/abc?paid=1&utm_source=bookon&utm_medium=email&utm_campaign=event#when",
     );
-    expect(tagged.html).toContain("utm_campaign=lesson");
+    expect(tagged.html).toContain("utm_campaign=event");
     expect(tagEmailLinks(message("https://bookon.au/alerts/xyz"), site).text).toBe(
       "https://bookon.au/alerts/xyz?utm_source=bookon&utm_medium=email&utm_campaign=alert",
     );
@@ -198,7 +198,7 @@ describe("tagging links in emails", () => {
     for (const url of [
       "https://bookon.au/auth/callback?token=abc",
       "https://bookon.au/go/tok",
-      "https://bookon.au/lessons/abc/calendar.ics",
+      "https://bookon.au/entries/abc/calendar.ics",
       "https://www.met.no/en",
     ])
       expect(tagEmailLinks(message(url), site).text).toBe(url);

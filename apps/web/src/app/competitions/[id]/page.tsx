@@ -24,7 +24,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Notice, primaryButton, secondaryButton } from "@/components/ui";
 import { currentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 import { PrivacyNote } from "@/components/legal";
 import { NewsletterTick } from "@/components/newsletter-tick";
 
@@ -58,7 +58,7 @@ export default async function EventPage({
   const db = getDb();
   const { id } = await params;
   const query = await searchParams;
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   const now = ctx?.now ?? new Date();
 
   // Back from the checkout page without paying: free the places now.

@@ -11,6 +11,7 @@ import {
   type SearchParams,
 } from "./search";
 import { seed } from "./seed";
+import { readSeededCoursesAsLive, setCoursePlatform } from "./test-live";
 
 // 7:00 am Perth, Saturday 17 October 2026.
 const now = new Date("2026-10-16T23:00:00Z");
@@ -25,6 +26,7 @@ beforeAll(async () => {
   handle = createDb("pglite:memory");
   await handle.migrate();
   await seed(handle.db);
+  await readSeededCoursesAsLive(handle.db);
   collier = (await findCourseBySlug(handle.db, "collier-park"))!.id;
   hamersley = (await findCourseBySlug(handle.db, "hamersley"))!.id;
   sims = (await findCourseBySlug(handle.db, "outtabounds-simulators"))!.id;
@@ -228,6 +230,33 @@ describe("searchTeeTimes", () => {
     const result = await searchTeeTimes(handle.db, { ...base, courseSlugs: ["wembley"] }, now);
     expect(result.courses).toEqual([]);
   });
+
+  it("lists paused MiClub courses to book with the club, never with old times (Milestone 29)", async () => {
+    await saveDayAvailability(
+      handle.db,
+      collier,
+      "2026-10-18",
+      [slot(collier, "2026-10-18T07:00:00")],
+      now,
+    );
+    await setCoursePlatform(handle.db, "collier-park", "miclub");
+    try {
+      const result = await searchTeeTimes(
+        handle.db,
+        { ...base, courseSlugs: ["collier-park", "hamersley"] },
+        now,
+      );
+      expect(result.courses.map((c) => c.course.slug)).toEqual(["hamersley"]);
+      expect(result.totalTeeTimes).toBe(0);
+      expect(result.bookWithClub.map((c) => c.slug)).toEqual(["collier-park"]);
+      expect(result.bookWithClub[0]!.bookingUrl).toContain("collierparkgolf.com.au");
+      const listed = await listSearchableCourses(handle.db);
+      expect(listed.find((c) => c.slug === "collier-park")).toMatchObject({ live: false });
+      expect(listed.find((c) => c.slug === "hamersley")).toMatchObject({ live: true });
+    } finally {
+      await setCoursePlatform(handle.db, "collier-park", "quick18");
+    }
+  });
 });
 
 describe("simulator and range bays", () => {
@@ -358,7 +387,7 @@ describe("nextTeeTimes", () => {
       checkedAt,
     );
     const result = await nextTeeTimes(handle.db, now, { courseSlugs: ["collier-park"] });
-    expect(times({ courses: result, totalTeeTimes: 0 }, "collier-park")).toEqual([
+    expect(times({ courses: result, totalTeeTimes: 0, bookWithClub: [] }, "collier-park")).toEqual([
       new Date("2026-10-17T07:20:00+08:00").toISOString(),
       new Date("2026-10-18T06:00:00+08:00").toISOString(),
     ]);

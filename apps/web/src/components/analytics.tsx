@@ -15,7 +15,7 @@ function installedApp(): boolean {
 /**
  * BookOn's own analytics (Milestone 23): a page view for each page, how long
  * it was on screen, actions in its address, and real loading times. Nothing
- * from the admin, club or coach portals, and nothing when the browser asks
+ * from the admin or club areas, and nothing when the browser asks
  * not to be tracked.
  */
 export function Analytics() {

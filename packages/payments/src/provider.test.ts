@@ -35,31 +35,31 @@ function fakeStripe(responses: Record<string, string | { status: number; body: s
 }
 
 describe("StripePayments", () => {
-  it("opens a checkout that holds the card, pays the coach and keeps the fee", async () => {
+  it("opens a checkout that charges the card, pays the club and keeps the fee", async () => {
     const { calls, stripe } = fakeStripe({
       "POST /v1/checkout/sessions": fixture("checkout-session-open"),
     });
     const expiresAt = new Date("2026-10-18T02:30:00Z");
     const result = await stripe.createCheckout({
       bookingId: "booking-id",
-      description: "Private lesson, 60 min with Mia Hartley, Sat 24 Oct, 9:00 am",
-      lessonCents: 9000,
+      description: "Spring Ambrose at Collier Park, Sat 24 Oct, 9:00 am (4 players)",
+      priceCents: 9000,
       feeCents: 250,
-      accountId: "acct_1QcoachMia",
+      accountId: "acct_1QclubCollier",
       email: "golfer@example.com",
-      successUrl: "http://localhost:3000/lessons/abc?paid=1",
-      cancelUrl: "http://localhost:3000/coaches/mia-hartley/book",
+      successUrl: "http://localhost:3000/entries/abc?paid=1",
+      cancelUrl: "http://localhost:3000/competitions/spring-ambrose",
       expiresAt,
     });
     expect(result).toEqual({
-      id: "cs_test_a1lesson",
-      url: "https://checkout.stripe.com/c/pay/cs_test_a1lesson",
+      id: "cs_test_a1entry",
+      url: "https://checkout.stripe.com/c/pay/cs_test_a1entry",
     });
     const { body, idempotencyKey } = calls[0]!;
     expect(body.get("mode")).toBe("payment");
-    expect(body.get("payment_intent_data[capture_method]")).toBe("manual");
+    expect(body.get("payment_intent_data[capture_method]")).toBe("automatic");
     expect(body.get("payment_intent_data[application_fee_amount]")).toBe("250");
-    expect(body.get("payment_intent_data[transfer_data][destination]")).toBe("acct_1QcoachMia");
+    expect(body.get("payment_intent_data[transfer_data][destination]")).toBe("acct_1QclubCollier");
     expect(body.get("line_items[0][price_data][unit_amount]")).toBe("9000");
     expect(body.get("line_items[0][price_data][currency]")).toBe("aud");
     expect(body.get("line_items[1][price_data][unit_amount]")).toBe("250");
@@ -71,59 +71,59 @@ describe("StripePayments", () => {
 
   it("reads whether a checkout was paid", async () => {
     const open = fakeStripe({
-      "GET /v1/checkout/sessions/cs_test_a1lesson": fixture("checkout-session-open"),
+      "GET /v1/checkout/sessions/cs_test_a1entry": fixture("checkout-session-open"),
     });
-    expect(await open.stripe.checkout("cs_test_a1lesson")).toEqual({
+    expect(await open.stripe.checkout("cs_test_a1entry")).toEqual({
       status: "open",
       paymentId: null,
     });
     const paid = fakeStripe({
-      "GET /v1/checkout/sessions/cs_test_a1lesson": fixture("checkout-session-complete"),
+      "GET /v1/checkout/sessions/cs_test_a1entry": fixture("checkout-session-complete"),
     });
-    expect(await paid.stripe.checkout("cs_test_a1lesson")).toEqual({
+    expect(await paid.stripe.checkout("cs_test_a1entry")).toEqual({
       status: "complete",
-      paymentId: "pi_3Qlesson",
+      paymentId: "pi_3Qentry",
     });
   });
 
   it("charges, releases and refunds in full", async () => {
     const { calls, stripe } = fakeStripe({
-      "POST /v1/payment_intents/pi_3Qlesson/capture": fixture("payment-intent-captured"),
-      "GET /v1/payment_intents/pi_3Qlesson": fixture("payment-intent-held"),
-      "POST /v1/payment_intents/pi_3Qlesson/cancel": fixture("payment-intent-canceled"),
+      "POST /v1/payment_intents/pi_3Qentry/capture": fixture("payment-intent-captured"),
+      "GET /v1/payment_intents/pi_3Qentry": fixture("payment-intent-held"),
+      "POST /v1/payment_intents/pi_3Qentry/cancel": fixture("payment-intent-canceled"),
       "POST /v1/refunds": fixture("refund"),
     });
-    await stripe.capture("pi_3Qlesson");
-    await stripe.release("pi_3Qlesson");
-    await stripe.refund("pi_3Qlesson");
+    await stripe.capture("pi_3Qentry");
+    await stripe.release("pi_3Qentry");
+    await stripe.refund("pi_3Qentry");
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
-      "POST /v1/payment_intents/pi_3Qlesson/capture",
-      "GET /v1/payment_intents/pi_3Qlesson",
-      "POST /v1/payment_intents/pi_3Qlesson/cancel",
+      "POST /v1/payment_intents/pi_3Qentry/capture",
+      "GET /v1/payment_intents/pi_3Qentry",
+      "POST /v1/payment_intents/pi_3Qentry/cancel",
       "POST /v1/refunds",
     ]);
     const refund = calls[3]!.body;
-    expect(refund.get("payment_intent")).toBe("pi_3Qlesson");
+    expect(refund.get("payment_intent")).toBe("pi_3Qentry");
     expect(refund.get("reverse_transfer")).toBe("true");
     expect(refund.get("refund_application_fee")).toBe("true");
   });
 
   it("doesn't release a hold that's already gone", async () => {
     const { calls, stripe } = fakeStripe({
-      "GET /v1/payment_intents/pi_3Qlesson": fixture("payment-intent-canceled"),
+      "GET /v1/payment_intents/pi_3Qentry": fixture("payment-intent-canceled"),
     });
-    await stripe.release("pi_3Qlesson");
+    await stripe.release("pi_3Qentry");
     expect(calls).toHaveLength(1);
   });
 
   it("turns Stripe's errors into a message people can read", async () => {
     const { stripe } = fakeStripe({
-      "POST /v1/payment_intents/pi_3Qlesson/capture": {
+      "POST /v1/payment_intents/pi_3Qentry/capture": {
         status: 400,
         body: fixture("error-capture-canceled"),
       },
     });
-    const error = await stripe.capture("pi_3Qlesson").catch((e: unknown) => e);
+    const error = await stripe.capture("pi_3Qentry").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(PaymentError);
     expect((error as Error).message).toBe(
       "Stripe couldn't charge the card. Please try again in a minute.",
@@ -134,22 +134,22 @@ describe("StripePayments", () => {
     const { calls, stripe } = fakeStripe({
       "POST /v1/accounts": fixture("account-new"),
       "POST /v1/account_links": fixture("account-link"),
-      "GET /v1/accounts/acct_1QcoachMia": fixture("account-ready"),
+      "GET /v1/accounts/acct_1QclubCollier": fixture("account-ready"),
     });
-    expect(await stripe.createAccount({ email: "mia@coach.test", name: "Mia Hartley" })).toBe(
-      "acct_1QcoachMia",
+    expect(await stripe.createAccount({ email: "pro@club.test", name: "Collier Park" })).toBe(
+      "acct_1QclubCollier",
     );
     expect(calls[0]!.body.get("type")).toBe("express");
     expect(calls[0]!.body.get("country")).toBe("AU");
     expect(calls[0]!.body.get("capabilities[transfers][requested]")).toBe("true");
     expect(
-      await stripe.onboardingLink("acct_1QcoachMia", {
-        returnUrl: "http://localhost:3000/coach/payments",
-        refreshUrl: "http://localhost:3000/coach/payments?again=1",
+      await stripe.onboardingLink("acct_1QclubCollier", {
+        returnUrl: "http://localhost:3000/club/abc/payments",
+        refreshUrl: "http://localhost:3000/club/abc/payments?again=1",
       }),
-    ).toBe("https://connect.stripe.com/setup/e/acct_1QcoachMia/abc123");
+    ).toBe("https://connect.stripe.com/setup/e/acct_1QclubCollier/abc123");
     expect(calls[1]!.body.get("type")).toBe("account_onboarding");
-    expect(await stripe.accountReady("acct_1QcoachMia")).toBe(true);
+    expect(await stripe.accountReady("acct_1QclubCollier")).toBe(true);
   });
 
   it("only believes webhooks signed with BookOn's secret", () => {
@@ -163,8 +163,8 @@ describe("StripePayments", () => {
     const signed = Stripe.webhooks.generateTestHeaderString({ payload, secret: "whsec_test" });
     expect(stripe.readWebhook(payload, signed)).toEqual({
       type: "checkout.complete",
-      checkoutId: "cs_test_a1lesson",
-      paymentId: "pi_3Qlesson",
+      checkoutId: "cs_test_a1entry",
+      paymentId: "pi_3Qentry",
     });
     const forged = Stripe.webhooks.generateTestHeaderString({ payload, secret: "whsec_other" });
     expect(() => stripe.readWebhook(payload, forged)).toThrow();
@@ -181,7 +181,7 @@ describe("StripePayments", () => {
         account,
         Stripe.webhooks.generateTestHeaderString({ payload: account, secret: "whsec_test" }),
       ),
-    ).toEqual({ type: "account.updated", accountId: "acct_1QcoachMia", ready: true });
+    ).toEqual({ type: "account.updated", accountId: "acct_1QclubCollier", ready: true });
   });
 });
 
@@ -190,9 +190,9 @@ describe("usableAccount", () => {
     const practice = new PracticePayments("http://localhost:3000");
     const { stripe } = fakeStripe({});
     expect(usableAccount(practice, "practice_acct_mia")).toBe(true);
-    expect(usableAccount(practice, "acct_1QcoachMia")).toBe(false);
+    expect(usableAccount(practice, "acct_1QclubCollier")).toBe(false);
     expect(usableAccount(stripe, "practice_acct_mia")).toBe(false);
-    expect(usableAccount(stripe, "acct_1QcoachMia")).toBe(true);
+    expect(usableAccount(stripe, "acct_1QclubCollier")).toBe(true);
     expect(usableAccount(stripe, null)).toBe(false);
   });
 });

@@ -2,20 +2,19 @@ import { count, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./client";
 import { deleteUser } from "./accounts";
 import { logChange, type Actor } from "./admin";
-import { alerts, authors, clubMembers, clubs, coaches, favourites, users } from "./schema";
+import { alerts, authors, clubMembers, clubs, favourites, users } from "./schema";
 
 /**
  * Admin → Users. Groups come from what each person can actually do, so
  * they always match: everyone who signs in is a customer; club owners and
- * staff are the people added to a club; coaches have a coach listing; authors
- * were given writing by the admin (Milestone 24); the
+ * staff are the people added to a club; authors were given writing by the
+ * admin (Milestone 24); the
  * admin is the one email in BOOKON_ADMIN_EMAIL.
  */
 export const USER_GROUPS = [
   { id: "customer", name: "Customer" },
   { id: "club-owner", name: "Club Owner" },
   { id: "club-staff", name: "Club Staff" },
-  { id: "coach", name: "Coach" },
   { id: "author", name: "Author" },
   { id: "admin", name: "Admin" },
 ] as const;
@@ -32,7 +31,6 @@ export interface AdminUser {
   lastSignInAt: Date | null;
   groups: UserGroup[];
   clubs: { id: string; name: string; role: "owner" | "staff" }[];
-  coach: { id: string; name: string; status: string } | null;
   alerts: number;
   favourites: number;
 }
@@ -57,16 +55,6 @@ export async function listUsersForAdmin(
     .from(clubMembers)
     .innerJoin(clubs, eq(clubs.id, clubMembers.clubId))
     .where(inArray(clubMembers.email, emails));
-  const coachRows = await db
-    .select({
-      id: coaches.id,
-      email: coaches.email,
-      status: coaches.status,
-      profile: coaches.profile,
-      draft: coaches.draft,
-    })
-    .from(coaches)
-    .where(inArray(coaches.email, emails));
   const alertCounts = await db
     .select({ userId: alerts.userId, n: count() })
     .from(alerts)
@@ -86,11 +74,9 @@ export async function listUsersForAdmin(
     const memberOf = memberships
       .filter((m) => m.email === u.email)
       .map((m) => ({ id: m.id, name: m.name, role: m.role }));
-    const coach = coachRows.find((c) => c.email === u.email);
     const groups: UserGroup[] = ["customer"];
     if (memberOf.some((m) => m.role === "owner")) groups.push("club-owner");
     if (memberOf.some((m) => m.role === "staff")) groups.push("club-staff");
-    if (coach) groups.push("coach");
     if (authorRows.some((a) => a.userId === u.id)) groups.push("author");
     if (adminEmail && u.email === adminEmail) groups.push("admin");
     return {
@@ -100,13 +86,6 @@ export async function listUsersForAdmin(
       lastSignInAt: u.lastSignInAt,
       groups,
       clubs: memberOf,
-      coach: coach
-        ? {
-            id: coach.id,
-            name: (coach.draft ?? coach.profile)?.name ?? coach.email,
-            status: coach.status,
-          }
-        : null,
       alerts: alertCounts.find((a) => a.userId === u.id)?.n ?? 0,
       favourites: favouriteCounts.find((f) => f.userId === u.id)?.n ?? 0,
     };
@@ -124,8 +103,8 @@ export async function userForAdmin(
 
 /**
  * Delete an account for a privacy request: their sign-ins, favourites,
- * alerts and history go with it. Club access and coach listings are kept,
- * as they belong to the club or the listing; remove those on their pages.
+ * alerts and history go with it. Club access is kept, as it belongs to the
+ * club; remove it on the club's page.
  */
 export async function deleteUserForAdmin(
   db: Database,

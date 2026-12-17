@@ -14,6 +14,7 @@ import {
   type DbHandle,
   type SearchParams,
 } from "@bookon/db";
+import { readSeededCoursesAsLive } from "@bookon/db/test-live";
 import type { EmailMessage, Mailer, PushPayload, PushSender, PushTarget } from "@bookon/email";
 import { sendAlertNotifications } from "./alerts";
 
@@ -94,6 +95,7 @@ beforeEach(async () => {
   handle = createDb("pglite:memory");
   await handle.migrate();
   await seed(handle.db);
+  await readSeededCoursesAsLive(handle.db);
   collier = (await findCourseBySlug(handle.db, "collier-park"))!.id;
   mailer = new TestMailer();
   await saveDayAvailability(handle.db, collier, "2026-10-18", [slot("08:00")], now);

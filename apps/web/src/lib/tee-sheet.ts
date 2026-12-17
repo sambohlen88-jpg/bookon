@@ -1,6 +1,5 @@
-import { addPerthDays, type WeatherHour } from "@bookon/core";
+import { addPerthDays, perthClock, type WeatherHour } from "@bookon/core";
 import { DAY_PARTS, type CourseResult, type DayPart, type ResultTeeTime } from "@bookon/db";
-import { perthClock } from "@/lib/coaches";
 
 /**
  * A course's tee sheet (Milestone 17): every free time for a day, like the

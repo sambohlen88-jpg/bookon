@@ -6,7 +6,7 @@ import { acceptEventTerms, acceptedEventTerms } from "@bookon/db";
 import { PaymentError, clubPaymentsSetupLink, usableAccount } from "@bookon/payments";
 import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 
 /** The club's payments (Milestone 21). Only the club's owner can change them. */
 
@@ -17,7 +17,7 @@ async function ownerOf(formData: FormData) {
   const back = (query: Record<string, string>): never =>
     redirect(`${page}?${new URLSearchParams(query)}`);
   if (access.role !== "owner") back({ problem: "Only the club's owner can set up payments." });
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   if (!ctx) back({ problem: "Payments through BookOn aren't available right now." });
   return { ...access, ctx: ctx!, page, back };
 }

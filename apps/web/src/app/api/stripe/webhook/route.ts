@@ -1,16 +1,16 @@
 import { handlePaymentEvent } from "@bookon/payments";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Stripe tells BookOn when a golfer pays at checkout, a checkout expires, or
- * a coach's account changes. Only events signed with STRIPE_WEBHOOK_SECRET
+ * a club's account changes. Only events signed with STRIPE_WEBHOOK_SECRET
  * are read. In the Stripe dashboard, send checkout.session.completed,
  * checkout.session.expired and (for connected accounts) account.updated here.
  */
 export async function POST(request: Request) {
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   if (!ctx || ctx.payments.kind !== "stripe") return new Response("Not found", { status: 404 });
   const body = await request.text();
   let event;

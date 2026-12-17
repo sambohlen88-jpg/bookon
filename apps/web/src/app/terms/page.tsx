@@ -8,7 +8,7 @@ import { getDb } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Terms of use · BookOn",
-  description: "The rules for using BookOn: tee times, lessons, events, ratings and news.",
+  description: "The rules for using BookOn: tee times, events, ratings and news.",
 };
 
 /** The terms of use (Milestone 24). A draft for a lawyer to review before launch. */
@@ -34,7 +34,7 @@ export default async function TermsPage() {
         <LegalSection id="what" title="What BookOn is">
           <p>
             BookOn helps you find free tee times at golf courses, simulators and driving ranges in
-            Western Australia, and book lessons and club competitions.
+            Western Australia, and enter club competitions.
           </p>
           <ul>
             <li>
@@ -61,19 +61,6 @@ export default async function TermsPage() {
                 My account
               </Link>
               .
-            </li>
-          </ul>
-        </LegalSection>
-
-        <LegalSection id="lessons" title="Lessons and group sessions">
-          <ul>
-            <li>
-              Lessons are between you and the coach. The coach is responsible for the lesson itself;
-              BookOn takes the booking and payment.
-            </li>
-            <li>
-              The price, booking fee, and cancellation and refund rules are shown before you pay,
-              and those are the rules that apply to your booking.
             </li>
           </ul>
         </LegalSection>
@@ -138,8 +125,8 @@ export default async function TermsPage() {
               you rely on it.
             </li>
             <li>
-              As far as the law allows, BookOn isn&apos;t responsible for what clubs, coaches or
-              other golfers do, or for losses caused by information from a club&apos;s booking page.
+              As far as the law allows, BookOn isn&apos;t responsible for what clubs or other
+              golfers do, or for losses caused by information from a club&apos;s booking page.
             </li>
             <li>These terms are governed by the law of Western Australia.</li>
           </ul>

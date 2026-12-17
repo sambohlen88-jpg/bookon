@@ -18,7 +18,7 @@ import { withdrawFromLink } from "@/app/entries/[token]/actions";
 import { SiteHeader } from "@/components/site-header";
 import { Notice, secondaryButton } from "@/components/ui";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your entry · BookOn", robots: { index: false } };
@@ -46,7 +46,7 @@ export default async function EntryPage({
   const query = await searchParams;
   let entry = await entryByToken(db, token);
   if (!entry) notFound();
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   // Back from Stripe: check the payment went through, in case its message hasn't arrived yet.
   if (ctx && entry.status === "checkout") entry = await checkEntryCheckout(ctx, entry);
   const now = ctx?.now ?? new Date();

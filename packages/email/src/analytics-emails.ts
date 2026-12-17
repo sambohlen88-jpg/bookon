@@ -1,6 +1,6 @@
 import { formatPerthDay, percentChange } from "@bookon/core";
 import type { WeeklySummary } from "@bookon/db";
-import { detailMessage as message } from "./lesson-emails";
+import { detailMessage as message } from "./templates";
 import type { EmailMessage } from "./mailer";
 
 /** The admin's Monday summary of last week (Milestone 23). */

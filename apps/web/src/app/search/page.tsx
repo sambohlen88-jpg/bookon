@@ -114,7 +114,7 @@ export default async function SearchPage({
   const offerPush = alertStatus === "created" && user && !hasDevices ? await pushPublicKey() : null;
   const result =
     params.courseSlugs?.length === 0
-      ? { courses: [], totalTeeTimes: 0 }
+      ? { courses: [], totalTeeTimes: 0, bookWithClub: [] }
       : await searchTeeTimes(db, params, now);
   // Sorting (Milestone 20). Courses with nothing free stay at the bottom whatever the sort.
   const sortChoices: SortChoice[] = [
@@ -219,6 +219,8 @@ export default async function SearchPage({
     .flatMap((c) => c.notices.map((n) => (n.kind === "stale" ? n.lastSuccessAt : null)))
     .filter((d): d is Date => d !== null)
     .sort((a, b) => b.getTime() - a.getTime())[0];
+  // Only paused courses matched (Milestone 29): there are no times to show, just the clubs.
+  const clubsOnly = result.courses.length === 0 && result.bookWithClub.length > 0;
   const fold = result.courses.length > 3;
   const cards = fold ? result.courses.filter((c) => c.teeTimes.length > 0) : result.courses;
   const folded = fold ? result.courses.filter((c) => c.teeTimes.length === 0) : [];
@@ -272,15 +274,17 @@ export default async function SearchPage({
 
           <div className="mt-6 flex items-start justify-between gap-3 lg:mt-0">
             <h1 className="text-2xl font-bold tracking-tight lg:text-3xl" aria-live="polite">
-              {nothingChecked
-                ? "We can't show times right now"
-                : result.totalTeeTimes === 0
-                  ? bays
-                    ? "No bays free"
-                    : "No tee times match"
-                  : bays
-                    ? `${result.totalTeeTimes.toLocaleString("en-AU")} start ${result.totalTeeTimes === 1 ? "time" : "times"} at ${withTimes} ${withTimes === 1 ? "venue" : "venues"}`
-                    : `${result.totalTeeTimes.toLocaleString("en-AU")} tee ${result.totalTeeTimes === 1 ? "time" : "times"} at ${withTimes} ${withTimes === 1 ? "course" : "courses"}`}
+              {clubsOnly
+                ? "Check these courses with the club"
+                : nothingChecked
+                  ? "We can't show times right now"
+                  : result.totalTeeTimes === 0
+                    ? bays
+                      ? "No bays free"
+                      : "No tee times match"
+                    : bays
+                      ? `${result.totalTeeTimes.toLocaleString("en-AU")} start ${result.totalTeeTimes === 1 ? "time" : "times"} at ${withTimes} ${withTimes === 1 ? "venue" : "venues"}`
+                      : `${result.totalTeeTimes.toLocaleString("en-AU")} tee ${result.totalTeeTimes === 1 ? "time" : "times"} at ${withTimes} ${withTimes === 1 ? "course" : "courses"}`}
             </h1>
             {result.totalTeeTimes > 0 && !bays && <ShareButton query={here} />}
           </div>
@@ -334,8 +338,10 @@ export default async function SearchPage({
               )}
             </div>
           )}
-          {result.totalTeeTimes === 0 && !nothingChecked && <EmptyState form={form} />}
-          {result.totalTeeTimes === 0 && alertStatus !== "created" && !bays && (
+          {result.totalTeeTimes === 0 && !nothingChecked && !clubsOnly && (
+            <EmptyState form={form} />
+          )}
+          {result.totalTeeTimes === 0 && alertStatus !== "created" && !bays && !clubsOnly && (
             <AlertCard here={here} signedIn={Boolean(user)} empty />
           )}
 
@@ -387,6 +393,16 @@ export default async function SearchPage({
             )}
           </div>
 
+          {result.bookWithClub.length > 0 && (
+            <BookWithClub
+              courses={result.bookWithClub}
+              clubsOnly={clubsOnly}
+              clubHref={(c) =>
+                bookLink({ courseId: c.id, startTime: null, url: c.bookingUrl, source: "search" })
+              }
+            />
+          )}
+
           {result.totalTeeTimes > 0 && alertStatus !== "created" && !bays && (
             <div className="mt-6">
               <AlertCard here={here} signedIn={Boolean(user)} />
@@ -417,6 +433,63 @@ export default async function SearchPage({
         />
       </main>
     </>
+  );
+}
+
+/**
+ * Courses that match the search but whose times BookOn can't show right now
+ * (MiClub is paused, Milestone 29). Golfers check and book on the club's own
+ * page; the click still counts as a referral.
+ */
+function BookWithClub({
+  courses,
+  clubsOnly,
+  clubHref,
+}: {
+  courses: SearchResult["bookWithClub"];
+  clubsOnly: boolean;
+  clubHref: (course: SearchResult["bookWithClub"][number]) => string;
+}) {
+  const SHOWN = 6;
+  const row = (c: (typeof courses)[number]) => (
+    <li
+      key={c.id}
+      className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 first:border-t-0"
+    >
+      <Link href={`/courses/${c.slug}`} className="min-w-0">
+        <span className="block font-medium">{c.name}</span>
+        <span className="block text-sm text-muted">{c.suburb}</span>
+      </Link>
+      <a
+        href={clubHref(c)}
+        target="_blank"
+        rel="noopener"
+        className="shrink-0 text-sm font-semibold text-brand"
+        aria-label={`Check availability at ${c.name}`}
+      >
+        Check availability
+      </a>
+    </li>
+  );
+  return (
+    <section aria-labelledby="book-with-club" className="mt-8">
+      <h2 id="book-with-club" className="text-lg font-semibold">
+        {clubsOnly ? "Book with the club" : "More courses: book with the club"}
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        BookOn can&apos;t show live times for these courses right now. Check what&apos;s free on
+        each club&apos;s own booking page.
+      </p>
+      <ul className="mt-3 rounded-xl border border-border">{courses.slice(0, SHOWN).map(row)}</ul>
+      {courses.length > SHOWN && (
+        <details className="mt-2">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-brand">
+            Show {courses.length - SHOWN} more
+          </summary>
+          <ul className="mt-2 rounded-xl border border-border">{courses.slice(SHOWN).map(row)}</ul>
+        </details>
+      )}
+    </section>
   );
 }
 

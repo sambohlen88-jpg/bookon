@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  dayLabel,
   formatAgo,
   formatPerthDay,
   formatPerthTime,
@@ -10,7 +11,6 @@ import {
 } from "@bookon/core";
 import { DAY_PARTS, type CourseResult } from "@bookon/db";
 import { bookLink } from "@/lib/click-token";
-import { dayLabel } from "@/lib/coaches";
 import {
   GROUP_SIZE,
   SESSION_CHOICES,

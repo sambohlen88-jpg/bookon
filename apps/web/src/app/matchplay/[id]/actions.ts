@@ -6,7 +6,7 @@ import { compById, normaliseEmail } from "@bookon/db";
 import { BookingProblem, PaymentError, startMpEntry } from "@bookon/payments";
 import { currentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 import { joinNewsletterIfTicked } from "@/lib/newsletter";
 
 /** Enter a match play competition online (Milestone 22): free entries go straight in, paid ones to pay. */
@@ -16,7 +16,7 @@ export async function enterMatchplay(formData: FormData) {
   const back = (problem: string): never =>
     redirect(`/matchplay/${encodeURIComponent(id)}?${new URLSearchParams({ problem })}#enter`);
   const comp = await compById(getDb(), id);
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   if (!comp || !ctx) back("Entering through BookOn isn't available right now.");
 
   const players = Array.from({ length: comp!.teamSize }, (_, i) => ({

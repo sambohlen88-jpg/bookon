@@ -38,11 +38,6 @@ export function SiteFooter() {
               </Link>
             </li>
             <li>
-              <Link href="/coaches" className={link}>
-                Find a coach
-              </Link>
-            </li>
-            <li>
               <Link href="/news" className={link}>
                 News
               </Link>
@@ -70,14 +65,6 @@ export function SiteFooter() {
             <li>
               <Link href="/clubs/join" className={link}>
                 List your club
-              </Link>
-            </li>
-          </ul>
-          <p className={`${heading} mt-6`}>Coaches</p>
-          <ul className="mt-3 flex flex-col gap-2">
-            <li>
-              <Link href="/coaching" className={link}>
-                List your coaching
               </Link>
             </li>
           </ul>

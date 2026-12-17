@@ -63,8 +63,8 @@ export default async function PrivacyPage() {
             <li>You can search for tee times without an account or giving us any details.</li>
             <li>We never sell your details, and we don&apos;t use advertising trackers.</li>
             <li>
-              When you book or enter something through BookOn, we share your details with the coach,
-              club or opponent involved, and tell you before you do.
+              When you book or enter something through BookOn, we share your details with the club
+              or opponent involved, and tell you before you do.
             </li>
             <li>Card payments are handled by Stripe. We never see your card number.</li>
             <li>
@@ -121,11 +121,6 @@ export default async function PrivacyPage() {
           <h3 className="mt-2 font-semibold">When you book or enter</h3>
           <ul>
             <li>
-              <strong>Lessons and group sessions:</strong> your name, email, mobile and any note go
-              to the coach, and so does where you&apos;d like the lesson when the coach comes to
-              you.
-            </li>
-            <li>
               <strong>Club events:</strong> the players&apos; names and any member numbers, your
               email and mobile go to the club. Once the club publishes the start sheet,
               players&apos; names show on the event page.
@@ -140,15 +135,8 @@ export default async function PrivacyPage() {
               payment. We keep a record of what was paid, refunded and when.
             </li>
           </ul>
-          <h3 className="mt-2 font-semibold">Coaches, clubs and writers</h3>
+          <h3 className="mt-2 font-semibold">Clubs and writers</h3>
           <ul>
-            <li>
-              <strong>Coaches:</strong> the details you put in your listing, including photos, are
-              public. We count taps on your contact buttons to show you. If you link your calendar,
-              we read only when you&apos;re busy (start and end times), not what the events are.
-              Stripe collects the ID and bank details it needs to pay you; BookOn doesn&apos;t see
-              them.
-            </li>
             <li>
               <strong>Clubs:</strong> your club&apos;s details, and the emails of people on your
               club&apos;s team.
@@ -190,8 +178,8 @@ export default async function PrivacyPage() {
           <p>We never sell or rent your details. We share them only:</p>
           <ul>
             <li>
-              <strong>With the coach, club or opponent</strong> your booking or entry is with, as
-              described above.
+              <strong>With the club or opponent</strong> your booking or entry is with, as described
+              above.
             </li>
             <li>
               <strong>When you click through to a club&apos;s booking page</strong>, you&apos;re on
@@ -290,9 +278,9 @@ export default async function PrivacyPage() {
           <p>
             BookOn uses secure connections (HTTPS) everywhere. Sign-in links work once and expire
             quickly, and we store only a scrambled version of them. Only the people who need to,
-            such as the coach or club you booked with, can see your booking details. If something
-            ever went wrong that put your details at serious risk, we&apos;d tell you and the
-            Information Commissioner, as the law requires.
+            such as the club you entered with, can see your booking details. If something ever went
+            wrong that put your details at serious risk, we&apos;d tell you and the Information
+            Commissioner, as the law requires.
           </p>
         </LegalSection>
 

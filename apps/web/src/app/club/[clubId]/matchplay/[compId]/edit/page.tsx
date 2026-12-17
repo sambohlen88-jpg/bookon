@@ -8,7 +8,7 @@ import { CompForm } from "@/components/matchplay/comp-form";
 import { Notice } from "@/components/ui";
 import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 
 export default async function EditClubMatchplay({
   params,
@@ -25,7 +25,7 @@ export default async function EditClubMatchplay({
   const { problem } = await searchParams;
   const entered = (await entryCounts(db, [comp.id], new Date())).get(comp.id) ?? 0;
   const courses = await coursesForClub(db, club.id);
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   const canCharge = ctx ? await clubTakesEntries(ctx, club) : false;
   return (
     <>

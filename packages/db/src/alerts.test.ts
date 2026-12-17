@@ -18,6 +18,7 @@ import { findCourseBySlug, saveDayAvailability } from "./queries";
 import { alerts, availabilityChecks, availabilitySnapshots, users } from "./schema";
 import { listSearchableCourses, searchTeeTimes, withinReach, type SearchParams } from "./search";
 import { seed } from "./seed";
+import { readSeededCoursesAsLive } from "./test-live";
 
 // 7:00 am Perth, Saturday 17 October 2026.
 const now = new Date("2026-10-16T23:00:00Z");
@@ -55,6 +56,7 @@ beforeAll(async () => {
   handle = createDb("pglite:memory");
   await handle.migrate();
   await seed(handle.db);
+  await readSeededCoursesAsLive(handle.db);
   collier = (await findCourseBySlug(handle.db, "collier-park"))!.id;
 });
 

@@ -7,7 +7,7 @@ import { CompForm } from "@/components/matchplay/comp-form";
 import { Notice } from "@/components/ui";
 import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 
 export default async function NewClubMatchplay({
   params,
@@ -20,7 +20,7 @@ export default async function NewClubMatchplay({
   const { club } = await requireClub(clubId, `/club/${clubId}/matchplay/new`);
   const { problem } = await searchParams;
   const courses = await coursesForClub(getDb(), club.id);
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   const canCharge = ctx ? await clubTakesEntries(ctx, club) : false;
   return (
     <>

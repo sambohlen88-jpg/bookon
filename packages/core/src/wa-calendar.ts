@@ -1,10 +1,8 @@
-import { isoWeekday, type CoachRate } from "./coaching";
-import { formatPrice } from "./money";
-import { addPerthDays, perthDate } from "./time";
+import { addPerthDays, isoWeekday } from "./time";
 
 /**
- * WA public holidays and school holidays (Milestone 19), for coaches'
- * special rates. These are the defaults; an admin can replace them in
+ * WA public holidays and school holidays (Milestone 19), kept for holiday
+ * tee time prices in the booking system. These are the defaults; an admin can replace them in
  * Admin, Settings when new years are announced.
  *
  * Sources (read 20 October 2026):
@@ -98,45 +96,6 @@ export const RATE_KIND_NAME: Record<RateKind, string> = {
   "public-holiday": "Public holiday rate",
   "school-holiday": "School holiday rate",
 };
-
-/**
- * The price of a lesson on a Perth date. When more than one special rate
- * applies, a public holiday wins, then a weekend, then school holidays (the
- * owner's rule). A special rate the coach left out falls through to the next.
- */
-export function ratePriceOn(
-  rate: CoachRate,
-  date: string,
-  calendar: WaCalendar,
-): { cents: number; kind: RateKind } {
-  const day = dayKind(date, calendar);
-  if (day.publicHoliday && rate.publicHolidayCents)
-    return { cents: rate.publicHolidayCents, kind: "public-holiday" };
-  if (day.weekend && rate.weekendCents) return { cents: rate.weekendCents, kind: "weekend" };
-  if (day.schoolHoliday && rate.schoolHolidayCents)
-    return { cents: rate.schoolHolidayCents, kind: "school-holiday" };
-  return { cents: rate.priceCents, kind: "standard" };
-}
-
-/** The same, for a lesson's start time. */
-export function ratePriceAt(rate: CoachRate, start: Date, calendar: WaCalendar) {
-  return ratePriceOn(rate, perthDate(start), calendar);
-}
-
-export function hasSpecialRates(rate: CoachRate): boolean {
-  return Boolean(rate.weekendCents || rate.publicHolidayCents || rate.schoolHolidayCents);
-}
-
-/** "Weekends $100 · Public holidays $120", for a rate's special prices. */
-export function specialRatesLine(rate: CoachRate): string {
-  return [
-    rate.weekendCents ? `Weekends ${formatPrice(rate.weekendCents)}` : null,
-    rate.publicHolidayCents ? `Public holidays ${formatPrice(rate.publicHolidayCents)}` : null,
-    rate.schoolHolidayCents ? `School holidays ${formatPrice(rate.schoolHolidayCents)}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
 
 /* Admin editing: one item per line. */
 

@@ -79,14 +79,14 @@ export function alertValues(filters: SearchParams, now: Date): AlertFormValues {
   };
 }
 
-/** The alert's search, or what to fix. Golf courses only. */
+/** The alert's search, or what to fix. Golf courses with live times only. */
 export function parseAlertForm(
   form: FormData,
-  courses: Pick<SearchableCourse, "slug" | "kind">[],
+  courses: Pick<SearchableCourse, "slug" | "kind" | "live">[],
   now: Date,
 ): { filters: SearchParams | null; problems: string[] } {
   const field = (key: string) => String(form.get(key) ?? "");
-  const golf = courses.filter((c) => c.kind === "course").map((c) => c.slug);
+  const golf = courses.filter((c) => c.kind === "course" && c.live).map((c) => c.slug);
   const search = parseSearchForm(
     {
       date: field("date"),

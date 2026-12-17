@@ -1,5 +1,5 @@
 import type { Article } from "@bookon/db";
-import { detailMessage as message } from "./lesson-emails";
+import { detailMessage as message } from "./templates";
 import type { EmailMessage } from "./mailer";
 
 /** Emails about news articles (Milestone 24), between authors and the admin. */

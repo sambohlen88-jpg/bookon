@@ -8,11 +8,9 @@ import {
   formatPrice,
   isoWeekday,
   perthDate,
-  specialityName,
 } from "@bookon/core";
 import {
   listCourseDetails,
-  listLiveCoaches,
   nextTeeTimes,
   upcomingOpenEvents,
   searchTeeTimes,
@@ -21,15 +19,11 @@ import {
   type ResultTeeTime,
 } from "@bookon/db";
 import { siteUrl } from "@bookon/email";
-import { CoachAvatar } from "@/components/coach-avatar";
-import { GroupSessionList, type ListedSession } from "@/components/group-session-list";
 import { SiteHeader } from "@/components/site-header";
 import { primaryButton } from "@/components/ui";
 import { bookLink } from "@/lib/click-token";
-import { directoryCoach } from "@/lib/coaches";
 import { getDb } from "@/lib/db";
 import { listedCompetition } from "@/lib/competitions";
-import { bookableGroupSessions } from "@/lib/group-sessions";
 import { LATEST_BAY_TIME, defaultForm, searchHref } from "@/lib/search-form";
 import { SEO_PAGES, seoPage } from "@/lib/seo-pages";
 
@@ -96,8 +90,6 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
 
   let listings: Listing[] = [];
   let venues: Listing[] = [];
-  let coaches: ReturnType<typeof directoryCoach>[] = [];
-  let sessions: ListedSession[] = [];
   let competitions: ReturnType<typeof listedCompetition>[] = [];
   let quiet: CourseDetails[] = [];
   let searchLink = searchHref({ ...defaultForm(now), date: today });
@@ -121,11 +113,6 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
             courseSlugs: nearbyVenues.map((c) => c.slug),
           }),
         );
-      // Coaches based here, teaching at a course here, or travelling here (Milestone 26).
-      const courseAreas = new Map(all.map((c) => [c.slug, c.area]));
-      coaches = (await listLiveCoaches(db))
-        .map((c) => directoryCoach(c, now, courseAreas))
-        .filter((c) => c.areas.includes(area));
       searchLink = searchHref({ ...defaultForm(now), date: today, area });
       break;
     }
@@ -198,12 +185,6 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
     case "competitions": {
       competitions = (await upcomingOpenEvents(db, now)).map((e) => listedCompetition(e, now));
       searchLink = "/competitions";
-      break;
-    }
-    case "lessons": {
-      coaches = (await listLiveCoaches(db)).map((c) => directoryCoach(c, now));
-      sessions = await bookableGroupSessions(db, now, 6);
-      searchLink = "/coaches";
       break;
     }
   }
@@ -286,13 +267,11 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
         <p className="mt-3 max-w-2xl text-muted md:text-lg">{page!.intro}</p>
         {area && <p className="mt-2 text-sm text-muted">Including courses near {area.suburbs}.</p>}
         <Link href={searchLink} className={`${primaryButton} mt-6`}>
-          {page!.kind === "lessons"
-            ? "Find a coach"
-            : page!.kind === "competitions"
-              ? "See every competition"
-              : page!.kind === "sims"
-                ? "Find a bay"
-                : "Search every time"}
+          {page!.kind === "competitions"
+            ? "See every competition"
+            : page!.kind === "sims"
+              ? "Find a bay"
+              : "Search every time"}
         </Link>
 
         {competitions.length > 0 && (
@@ -328,7 +307,7 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
           </p>
         )}
 
-        {page!.kind !== "sims" && page!.kind !== "lessons" && page!.kind !== "competitions" && (
+        {page!.kind !== "sims" && page!.kind !== "competitions" && (
           <section aria-labelledby="courses" className="mt-10">
             <h2 id="courses" className="text-xl font-semibold">
               {page!.kind === "weekend"
@@ -389,45 +368,6 @@ export default async function SeoLandingPage({ params }: { params: Promise<{ slu
                 .
               </p>
             )}
-          </section>
-        )}
-
-        {coaches.length > 0 && (
-          <section aria-labelledby="coaches" className="mt-10">
-            <h2 id="coaches" className="text-xl font-semibold">
-              Golf coaches{area ? " nearby" : ""}
-            </h2>
-            <ul className="mt-3 grid gap-3 md:grid-cols-2">
-              {coaches.map((c) => (
-                <li key={c.slug}>
-                  <Link
-                    href={`/coaches/${c.slug}`}
-                    className="flex items-center gap-3 rounded-xl border border-border p-3 hover:border-brand"
-                  >
-                    <CoachAvatar name={c.name} photoId={c.photoId} />
-                    <span className="min-w-0">
-                      <span className="block font-semibold">{c.name}</span>
-                      <span className="block text-sm text-muted">
-                        {c.suburb} · {c.specialities.slice(0, 2).map(specialityName).join(", ")}
-                        {c.from ? ` · ${c.from}` : ""}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {sessions.length > 0 && (
-          <section aria-labelledby="sessions" className="mt-10">
-            <h2 id="sessions" className="text-xl font-semibold">
-              Group clinics and squads
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              Coming up, with spots left. A good-value way to start or brush up.
-            </p>
-            <GroupSessionList sessions={sessions} />
           </section>
         )}
 

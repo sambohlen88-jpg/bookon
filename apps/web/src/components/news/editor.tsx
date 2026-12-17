@@ -114,7 +114,7 @@ export function ArticleEditor({
     });
   function link() {
     const url = window.prompt(
-      "Link to (a web address, like https://…, or a BookOn page, like /coaches)",
+      "Link to (a web address, like https://…, or a BookOn page, like /competitions)",
     );
     if (!url) return;
     edit((s) => {

@@ -12,12 +12,11 @@ import { siteNav } from "@/lib/site-nav";
  * scrolling, so the menu is always a tap away.
  */
 export async function SiteHeader() {
-  const { user, admin, clubs, coach, author } = await currentAccess();
+  const { user, admin, clubs, author } = await currentAccess();
   const now = new Date();
   const account: AccountLink[] = [
     ...(admin ? [{ href: "/admin", label: "Admin" }] : []),
     ...(clubs > 0 ? [{ href: "/club", label: "My club" }] : []),
-    ...(coach ? [{ href: "/coach", label: "My coaching" }] : []),
     ...(author && !admin ? [{ href: "/write", label: "Write" }] : []),
   ];
   const sections = siteNav({

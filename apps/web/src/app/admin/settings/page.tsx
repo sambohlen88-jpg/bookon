@@ -4,17 +4,10 @@ import {
   analyticsSettings,
   businessDetails,
   eventPaymentSettings,
-  lessonPaymentSettings,
   pitchContact,
   socialLinks,
   waCalendar,
 } from "@bookon/db";
-import { saveSocialLinks } from "@/app/admin/coach-actions";
-import {
-  saveBookingFee,
-  turnLessonPaymentsOff,
-  turnLessonPaymentsOn,
-} from "@/app/admin/lesson-actions";
 import {
   saveEventBookingFee,
   turnEventPaymentsOff,
@@ -23,6 +16,7 @@ import {
 import {
   saveBusinessDetails,
   savePitchContact,
+  saveSocialLinks,
   saveWaCalendar,
   turnWeeklySummaryOff,
   turnWeeklySummaryOn,
@@ -45,7 +39,6 @@ export default async function AdminSettings({
   await requireAdmin();
   const links = await socialLinks(getDb());
   const contact = await pitchContact(getDb());
-  const lessons = await lessonPaymentSettings(getDb());
   const holidays = await waCalendar(getDb());
   const events = await eventPaymentSettings(getDb());
   const analytics = await analyticsSettings(getDb());
@@ -102,32 +95,6 @@ export default async function AdminSettings({
             The link shows here.
           </p>
         )}
-      </section>
-      <section id="lesson-payments" className={`${panel} mb-6 flex flex-col gap-4`}>
-        <h2 className="text-lg font-semibold">Lesson payments</h2>
-        <p className="text-sm text-muted">
-          {lessons.enabled
-            ? "On: golfers can book and pay for lessons with coaches who've set up Stripe."
-            : "Off: nobody can book and pay for lessons. Golfers contact coaches directly, and booked lessons carry on."}
-        </p>
-        <form action={lessons.enabled ? turnLessonPaymentsOff : turnLessonPaymentsOn}>
-          <button type="submit" className={lessons.enabled ? secondaryButton : primaryButton}>
-            {lessons.enabled ? "Turn lesson payments off" : "Turn lesson payments on"}
-          </button>
-        </form>
-        <form action={saveBookingFee} className="flex flex-col gap-4">
-          <Field
-            label="Booking fee golfers pay per lesson"
-            name="fee"
-            required
-            inputMode="decimal"
-            defaultValue={(lessons.feeCents / 100).toFixed(2)}
-            hint={`Now ${formatPrice(lessons.feeCents)}. Stripe's card fee (roughly 1.7% + 30c of the total) comes out of this, so on a $90 lesson about $1.87 goes to Stripe. New bookings only.`}
-          />
-          <button type="submit" className={primaryButton}>
-            Save fee
-          </button>
-        </form>
       </section>
       <section id="event-payments" className={`${panel} mb-6 flex flex-col gap-4`}>
         <h2 className="text-lg font-semibold">Club event payments</h2>
@@ -208,8 +175,8 @@ export default async function AdminSettings({
       <form id="holidays" action={saveWaCalendar} className={`${panel} mb-6 flex flex-col gap-4`}>
         <h2 className="text-lg font-semibold">WA holiday dates</h2>
         <p className="text-sm text-muted">
-          Used for coaches&apos; public holiday and school holiday prices. Add new years when WA
-          announces them. One per line, dates as year-month-day.
+          Kept for public holiday and school holiday tee time prices in the BookOn booking system.
+          Add new years when WA announces them. One per line, dates as year-month-day.
         </p>
         {error === "holidays" && (
           <Notice tone="warning">

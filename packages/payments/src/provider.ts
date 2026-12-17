@@ -1,26 +1,27 @@
 import Stripe from "stripe";
 
 /**
- * Taking money for lessons (Milestone 15). Stripe Connect does the real work:
- * each coach has their own Stripe account (Stripe collects their ID and bank
- * details, never BookOn), golfers pay on Stripe's checkout page, and Stripe
- * pays the coach. "Practice" stands in for Stripe on a local database with no
- * keys, so the whole flow can be clicked through without moving any money.
+ * Taking money for clubs (Milestones 15 and 21). Stripe Connect does the real
+ * work: each club has its own Stripe account (Stripe collects its ABN, ID and
+ * bank details, never BookOn), golfers pay on Stripe's checkout page, and
+ * Stripe pays the club, less BookOn's booking fee. "Practice" stands in for
+ * Stripe on a local database with no keys, so the whole flow can be clicked
+ * through without moving any money.
  */
 export interface PaymentProvider {
   readonly kind: "stripe" | "practice";
-  /** Start a coach's or club's payment account. */
+  /** Start a club's payment account. */
   createAccount(input: AccountInput): Promise<string>;
-  /** Where the coach fills in their details. */
+  /** Where the club fills in its details. */
   onboardingLink(
     accountId: string,
     urls: { returnUrl: string; refreshUrl: string },
   ): Promise<string>;
   /** Whether the account can take payments and pay out yet. */
   accountReady(accountId: string): Promise<boolean>;
-  /** The coach's own payments dashboard. */
+  /** The club's own payments dashboard. */
   dashboardLink(accountId: string): Promise<string>;
-  /** A checkout page that holds the golfer's card (lessons) or charges it (group sessions). */
+  /** A checkout page that charges the golfer's card (or holds it, with capture "manual"). */
   createCheckout(input: CheckoutInput): Promise<{ id: string; url: string }>;
   checkout(id: string): Promise<CheckoutState>;
   /** Close a checkout page so it can't be paid any more. */
@@ -29,7 +30,7 @@ export interface PaymentProvider {
   capture(paymentId: string): Promise<void>;
   /** Let go of a held card without charging it. */
   release(paymentId: string): Promise<void>;
-  /** Give back a charge in full: the coach's share and BookOn's fee. */
+  /** Give back a charge in full: the club's share and BookOn's fee. */
   refund(paymentId: string): Promise<void>;
   /** Check a webhook really came from the provider and read it. Throws if it didn't. */
   readWebhook(body: string, signature: string | null): WebhookEvent;
@@ -38,26 +39,24 @@ export interface PaymentProvider {
 export interface AccountInput {
   email: string;
   name: string;
-  /** "coach" (lessons) or "club" (event entries, Milestone 21). */
-  kind?: "coach" | "club";
 }
 
 export interface CheckoutInput {
   bookingId: string;
-  /** e.g. "Private lesson (60 min) with Mia Hartley, Sat 24 Oct 9:00 am". */
+  /** e.g. "Spring Ambrose at Collier Park, Sat 14 Nov, 7:30 am (4 players)". */
   description: string;
-  /** What the coach gets: the lesson, or all the spots at a group session. */
-  lessonCents: number;
+  /** What the club gets: the entry fees. */
+  priceCents: number;
   feeCents: number;
-  /** The coach's account, which gets the lesson price. */
+  /** The club's account, which gets the price. */
   accountId: string;
   email: string;
   successUrl: string;
   cancelUrl: string;
   expiresAt: Date;
   /**
-   * "manual" (the default) holds the card until the coach accepts, for
-   * lessons. "automatic" charges straight away, for group sessions.
+   * "automatic" (the default) charges straight away. "manual" only holds the
+   * card, to be charged or let go later, for a booking someone must confirm.
    */
   capture?: "manual" | "automatic";
 }
@@ -115,20 +114,17 @@ export class StripePayments implements PaymentProvider {
   }
 
   async createAccount(input: AccountInput): Promise<string> {
-    const club = input.kind === "club";
     const account = await this.call("start the payment account", () =>
       this.stripe.accounts.create({
         type: "express",
         country: "AU",
         email: input.email,
         capabilities: { card_payments: { requested: true }, transfers: { requested: true } },
-        // Stripe's own setup asks the coach for their industry and the rest.
+        // Stripe's own setup asks the club for its industry and the rest.
         business_profile: {
-          product_description: club
-            ? `Golf event entries at ${input.name}, through BookOn`
-            : `Golf lessons with ${input.name}, booked through BookOn`,
+          product_description: `Golf bookings and event entries at ${input.name}, through BookOn`,
         },
-        metadata: { bookon: club ? "club" : "coach" },
+        metadata: { bookon: "club" },
       }),
     );
     return account.id;
@@ -174,7 +170,7 @@ export class StripePayments implements PaymentProvider {
               quantity: 1,
               price_data: {
                 currency: "aud",
-                unit_amount: input.lessonCents,
+                unit_amount: input.priceCents,
                 product_data: { name: input.description },
               },
             },
@@ -193,8 +189,7 @@ export class StripePayments implements PaymentProvider {
               : []),
           ],
           payment_intent_data: {
-            // Lessons: held, not charged, until the coach accepts.
-            capture_method: input.capture ?? "manual",
+            capture_method: input.capture ?? "automatic",
             ...(input.feeCents > 0 ? { application_fee_amount: input.feeCents } : {}),
             transfer_data: { destination: input.accountId },
             description: input.description,
@@ -248,7 +243,7 @@ export class StripePayments implements PaymentProvider {
       this.stripe.refunds.create(
         {
           payment_intent: paymentId,
-          // Take the lesson price back from the coach, and give back BookOn's fee.
+          // Take the price back from the club, and give back BookOn's fee.
           reverse_transfer: true,
           refund_application_fee: true,
         },
@@ -319,7 +314,7 @@ export class PracticePayments implements PaymentProvider {
   constructor(private readonly site: string) {}
 
   async createAccount(input: AccountInput): Promise<string> {
-    const who = input.kind === "club" ? `club_${input.name}` : input.email;
+    const who = `club_${input.name}`;
     return `${PRACTICE_PREFIX}acct_${who.replace(/[^a-z0-9]+/gi, "_").slice(0, 40)}`;
   }
 
@@ -361,7 +356,7 @@ export class PracticePayments implements PaymentProvider {
 
 /**
  * Stripe when STRIPE_SECRET_KEY is set; practice on a local database;
- * otherwise null, and lesson payments are off.
+ * otherwise null, and payments are off.
  */
 export function paymentProvider(
   env: NodeJS.ProcessEnv,

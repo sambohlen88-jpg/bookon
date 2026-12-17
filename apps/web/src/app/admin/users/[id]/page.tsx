@@ -115,20 +115,10 @@ export default async function AdminUser({
                 </Link>
               </li>
             ))}
-            {user!.coach && (
-              <li>
-                Coach listing:{" "}
-                <Link href={`/admin/coaches/${user!.coach.id}`} className="font-medium text-brand">
-                  {user!.coach.name}
-                </Link>{" "}
-                ({user!.coach.status})
-              </li>
-            )}
             {isAdmin && <li>The admin (set by BOOKON_ADMIN_EMAIL).</li>}
           </ul>
           <p className="mt-4 text-sm text-muted">
-            To change someone&apos;s club access, use the club&apos;s page. Coach listings are
-            managed on the coach&apos;s page.
+            To change someone&apos;s club access, use the club&apos;s page.
           </p>
         </section>
 
@@ -140,7 +130,7 @@ export default async function AdminUser({
             <form action={deleteUserAccount} className="mt-2 flex flex-col gap-3">
               <p className="text-sm text-muted">
                 For privacy requests. Deletes their sign-ins, starred courses, alerts and history.
-                Club access and coach listings stay with the club or listing.
+                Club access stays with the club.
               </p>
               {error === "confirm" && (
                 <Notice tone="warning">Type the email address exactly to confirm.</Notice>

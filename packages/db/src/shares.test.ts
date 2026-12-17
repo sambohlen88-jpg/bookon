@@ -5,6 +5,7 @@ import { findCourseBySlug, saveDayAvailability } from "./queries";
 import { availabilityChecks, availabilitySnapshots, sharedSearches } from "./schema";
 import { searchTeeTimes, type SearchParams } from "./search";
 import { seed } from "./seed";
+import { readSeededCoursesAsLive } from "./test-live";
 import {
   SHARE_LIMIT_PER_HOUR,
   SHARE_TIMES_PER_COURSE,
@@ -28,6 +29,7 @@ beforeAll(async () => {
   handle = createDb("pglite:memory");
   await handle.migrate();
   await seed(handle.db);
+  await readSeededCoursesAsLive(handle.db);
   collier = (await findCourseBySlug(handle.db, "collier-park"))!.id;
   whaleback = (await findCourseBySlug(handle.db, "whaleback"))!.id;
 });
@@ -150,7 +152,7 @@ describe("createShare and shareByCode", () => {
   });
 
   it("won't share an empty list, and ignores codes that can't be right", async () => {
-    const empty = shareContentFrom({ courses: [], totalTeeTimes: 0 }, params, "");
+    const empty = shareContentFrom({ courses: [], totalTeeTimes: 0, bookWithClub: [] }, params, "");
     expect(await createShare(handle.db, { sessionId: "s1", content: empty, now })).toEqual({
       error: "empty",
     });

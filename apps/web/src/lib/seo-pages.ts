@@ -15,8 +15,7 @@ export type SeoPage =
       suburbs: string;
     }
   | {
-      kind:
-        "today" | "weekend" | "twilight" | "nine" | "cheap" | "sims" | "lessons" | "competitions";
+      kind: "today" | "weekend" | "twilight" | "nine" | "cheap" | "sims" | "competitions";
       slug: string;
     };
 
@@ -154,15 +153,6 @@ export const SEO_PAGES: (SeoPage & Words)[] = [
       "Free golf simulator and driving range bays around Perth, by the hour. See the next free bay at each venue and book with them.",
     intro:
       "Simulator and range bays you can book by the hour, with the next free bay at each venue.",
-  },
-  {
-    kind: "lessons",
-    slug: "golf-lessons-perth",
-    h1: "Golf lessons in Perth",
-    title: "Golf Lessons Perth: Find a Golf Coach | BookOn",
-    description:
-      "Golf coaches around Perth: who's teaching this week, what they charge and where. Message a coach to book a lesson.",
-    intro: "Golf coaches around Perth, with when they teach and what a lesson costs.",
   },
   {
     kind: "competitions",

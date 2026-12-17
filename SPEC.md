@@ -1,6 +1,6 @@
 # BookOn: Build Spec for Claude Code
 
-Product name: **BookOn** (previously the working title "Perth Tee Time Finder"). Version 0.1, 17 October 2026. Owner: Perth-based web designer and golfer.
+Product name: **BookOn** (previously the working title "Perth Tee Time Finder"). Version 0.2, 17 December 2026 (version 0.1, 17 October 2026). Owner: Perth-based web designer and golfer.
 
 ## 1. How to use this document
 
@@ -9,6 +9,23 @@ Save this as `SPEC.md` in the root of a new repository and give it to Claude Cod
 The owner reviews every milestone. Claude Code should explain what it did, list anything it was unsure about, and never silently change scope.
 
 ## 2. Product summary
+
+### The business from Milestone 29 (17 December 2026)
+
+BookOn is now two businesses sharing one codebase:
+
+1. **BookOn for clubs (custom client sites).** A BookOn booking system that can replace a club's MiClub (or similar) tee sheet, built into the club's own custom website. The club pays a setup fee (and later, possibly a small monthly fee) and keeps all its green fee and event earnings, paid straight into the club's own Stripe account.
+2. **The BookOn directory (bookon.au).** The golfer site: search, course pages, alerts, competitions, news. Where a club runs on the BookOn booking system, golfers book and pay on bookon.au and BookOn takes a commission on each booking (the Uber Eats model). Other courses show live times where an approved platform allows it, or a link to the club's own booking page.
+
+What changed on 17 December 2026:
+
+- **Coaching is gone.** Find a coach, coach listings, lesson and group session payments and coach calendars were removed in Milestone 29, with their database tables. Old coaching addresses go to the home page.
+- **MiClub stays paused** (27 October 2026). MiClub courses stay in the directory with a "Check availability" link to the club's booking page, and never show old times.
+- **Club events and match play payments stay.** They pay the club through its own Stripe account, with BookOn's booking fee, as before.
+
+Why build a booking system: MiClub doesn't want its timesheets read and isn't taking integrations until at least the end of Q1 2027. Clubs that use BookOn's own booking system give the directory live, bookable times without reading anyone else's site, and give BookOn a product clubs pay for.
+
+### Phase 1 (October 2026, kept as history)
 
 Perth public golfers waste time checking each club's booking page one by one. This product lets a golfer enter when they want to play, then shows which Perth public courses have tee times that fit. Tapping a result takes them to that club's own booking page. If nothing fits, they set an alert and are notified when a matching slot opens.
 
@@ -151,6 +168,8 @@ Each milestone ends with a short written summary, a list of open issues, and a d
 
 **Owner's change, 18 October 2026 (later still):** Milestone 11 is now golf simulators and driving ranges: Perth venues whose free bays can be read live, searched by session length rather than holes, and the install prompt for phones only (not desktop). The owner approved Your Golf Booking venues only (OuttaBounds, Albatross Lounge, Elevate Golf Lounge, Lights Out Golf), with venues without live times left out and Big Swing left for later. Hardening and launch move to Milestone 12.
 
+**Coaching was removed in Milestone 29 (17 December 2026).** The notes below about coaches, lessons, group sessions and coach calendars (Milestones 12, 15, 16, 19 and 26) are kept as history only.
+
 **Owner's change, 18 October 2026 (night):** Milestone 12 is now Find a Coach and more on the home page. Golfers see PGA coaches around Perth (who teaches this week and next, areas, Near me, specialities, rates, where they teach) and contact them by WhatsApp, email or phone, with paying through BookOn shown as coming soon. Coaches list themselves through their own login, and BookOn approves every listing and change, checking PGA membership. The desktop home banner gains Free soon, shortcuts to sims and coaches, and BookOn's social links (set in admin). Three made-up sample coaches fill local databases only. Hardening and launch move to Milestone 13.
 
 **Owner's change, 19 October 2026:** Milestone 13 is unbooked tee times in admin Reports, for pitching to clubs: tee times still free in a check within the hour before they started, per golf course, with empty player spots, green fees not earned, and breakdowns by day of the week and time of day, plus a CSV. Golf courses only, and admins only. Hardening and launch move to Milestone 14.
@@ -203,18 +222,31 @@ Each milestone ends with a short written summary, a list of open issues, and a d
 
 **Owner's change, 27 October 2026 (MiClub paused):** MiClub replied that it doesn't endorse automated reading of its timesheets, even public ones, prefers sites to link golfers to the club's MiClub booking page, and isn't taking new integrations until about the end of Q1 2027. The owner paused MiClub reading: the worker skips MiClub courses (`PAUSED_PLATFORMS`), and the courses stay on the site. How BookOn presents itself until then (a Perth golf hub) is the owner's next decision. See `docs/platforms.md`.
 
+**Owner's change, 17 December 2026 (Milestone 29):** the business splits in two (section 2). Milestone 29 removes coaching completely (pages, portal, admin, payments, emails, worker steps, calendar reader, sample coaches and the database tables; old addresses go to the home page) and resets the directory for paused MiClub courses: course pages keep their details but show "Check availability at [course]" (a counted click to the club's booking page) instead of the tee sheet; the search shows live times plus a "More courses: book with the club" list of matching MiClub courses; Free soon only shows live courses, with a short message when nothing's free; alerts only offer courses with live times, and existing alerts on MiClub courses say so. The paused list lives in one place, `PAUSED_PLATFORMS` in `packages/core/src/platforms.ts`.
+
+### Plan from Milestone 30
+
+Each milestone is planned in detail and approved by the owner before it's built, as always. Order agreed on 17 December 2026:
+
+- **Booking system core (Milestones 30 to 32, roughly).** A club's own tee sheet in BookOn: courses and layouts, tee sheet templates (start and finish times, intervals, crossovers, 9 and 18 holes), blocks (competitions, maintenance, members only), and rates (visitor, member, twilight, weekend and WA holiday prices, using the WA calendar kept from Milestone 19). Golfers book and pay through the club's own Stripe account; cancellations and refunds follow the club's rules. Staff get a day sheet (who's playing, check-in, move or cancel a booking, walk-ins). Members come later in the core: member accounts, member booking rules and windows, and linking club events and match play to the tee sheet.
+- **Club websites.** Each BookOn club gets its own site on its own domain (home, course, membership, functions, news, contact), with the booking system built in. The club edits its own content; designs come from a small set of templates the owner styles.
+- **Marketplace.** BookOn clubs' times show live on bookon.au and are booked and paid there, with BookOn's commission taken as a Stripe application fee. Club settings for which times are offered to the directory, commission reports and payouts.
+- **Pilot.** One club runs on BookOn alongside its current system, then on its own: member import, staff training, and fixes from real use.
+- **Launch.** Hardening, the launch checklist (`docs/launch-checklist.md`), and telling golfers and clubs.
+
 ## 12. Phase 2 preview (do not build yet)
 
-Stripe Connect style payments for tee times (lessons are Milestone 15), official partner API adapters that can book and cancel, support for a booking history and refunds, more cities, and native apps. Keep the adapter interface flexible enough that a `book()` and `cancel()` method can be added later.
+Payments for tee times at clubs on other platforms, official partner API adapters that can book and cancel, support for a booking history and refunds, more cities, and native apps. Keep the adapter interface flexible enough that a `book()` and `cancel()` method can be added later.
 
 **Split payments (owner's idea, 24 October 2026):** paying for a four-ball gets expensive, so the golfer who books should be able to split the cost with their playing partners, or charge it to partners' BookOn accounts. Each partner gets a link (or a request in their account) to pay their share, and the booking is only fully paid once everyone has. This needs tee time payments through BookOn first. The same idea could come earlier for things BookOn already takes payment for (event entries and group sessions), if the owner wants it before Phase 2.
 
 ## 13. Decisions the owner still needs to make
 
-- ~~Product name~~ (decided: BookOn), domain and brand.
-- Which first 3 to 5 courses to launch with.
-- Whether to allow email only or also push at launch.
-- Whether to approach clubs and platform vendors before or after the first public version.
+- ~~Product name~~ (decided: BookOn), ~~domain~~ (bookon.au) and brand.
+- Pricing for clubs: the setup fee, any monthly fee, and BookOn's commission on directory bookings.
+- Which club to pilot the booking system with, and when.
+- Whether clubs on the BookOn booking system must also be listed in the directory, and which of their times they can keep off it.
+- What to do with MiClub courses if MiClub never agrees to integration (keep linking to their booking pages, or drop them).
 - Budget for hosting, email sending and marketing.
 
 ## 14. Kick-off prompt to paste into Claude Code

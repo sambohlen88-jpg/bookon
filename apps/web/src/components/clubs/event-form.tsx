@@ -1,8 +1,14 @@
-import { EVENT_INTERVALS, TEAM_NAME, TEAM_SIZES, perthDate, type TeamSize } from "@bookon/core";
+import {
+  EVENT_INTERVALS,
+  perthClock,
+  perthDate,
+  TEAM_NAME,
+  TEAM_SIZES,
+  type TeamSize,
+} from "@bookon/core";
 import type { ClubEvent } from "@bookon/db";
 import { Field, TextArea, fieldLabel } from "@/components/form";
 import { primaryButton, textInput } from "@/components/ui";
-import { perthClock } from "@/lib/coaches";
 
 const radio = "size-5 accent-brand";
 const option = "flex min-h-11 items-center gap-2";

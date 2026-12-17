@@ -1,15 +1,20 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { parsePublicHolidays, parseSchoolHolidays } from "@bookon/core";
 import {
+  SOCIAL_NETWORKS,
   normaliseEmail,
   setAnalyticsSettings,
   setBusinessDetails,
   setPitchContact,
+  setSocialLinks,
   setWaCalendar,
+  type SocialLinks,
 } from "@bookon/db";
 import { formatAbn } from "@/lib/business";
+import { webAddress } from "@/lib/club-form";
 import { requireAdmin } from "@/lib/access";
 import { getDb } from "@/lib/db";
 
@@ -32,7 +37,7 @@ export async function savePitchContact(formData: FormData) {
   redirect("/admin/settings?saved=1");
 }
 
-/** WA public and school holiday dates, for coaches' special rates (Milestone 19). */
+/** WA public and school holiday dates, kept for holiday tee time prices (Milestone 19). */
 export async function saveWaCalendar(formData: FormData) {
   const { actor } = await requireAdmin();
   const publicHolidays = parsePublicHolidays(String(formData.get("publicHolidays") ?? ""));
@@ -82,4 +87,16 @@ export async function saveBusinessDetails(formData: FormData) {
   if (abnText && !abn) redirect("/admin/settings?error=abn#business");
   await setBusinessDetails(getDb(), { name, abn: abn ?? undefined }, actor, new Date());
   redirect("/admin/settings?saved=1#business");
+}
+
+export async function saveSocialLinks(formData: FormData) {
+  const { actor } = await requireAdmin();
+  const links: SocialLinks = {};
+  for (const network of SOCIAL_NETWORKS) {
+    const value = webAddress(String(formData.get(network) ?? "").trim() || undefined);
+    if (value) links[network] = value;
+  }
+  await setSocialLinks(getDb(), links, actor, new Date());
+  revalidatePath("/", "layout");
+  redirect("/admin/settings?saved=1");
 }

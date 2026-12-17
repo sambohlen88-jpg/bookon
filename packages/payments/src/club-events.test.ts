@@ -20,7 +20,7 @@ import {
   type EventInput,
 } from "@bookon/db";
 import type { EmailMessage, Mailer } from "@bookon/email";
-import { BookingProblem, type LessonContext } from "./bookings";
+import { BookingProblem, type PaymentContext } from "./context";
 import {
   cancelEventByClub,
   clubTakesEntries,
@@ -98,7 +98,7 @@ let courseId: string;
 let payments: RecordingPayments;
 let mail: Inbox;
 
-function ctx(at = now): LessonContext {
+function ctx(at = now): PaymentContext {
   return { db: handle.db, payments, mailer: mail, site, now: at };
 }
 
@@ -179,7 +179,7 @@ describe("entering", () => {
     const event = await freshEvent();
     const entry = await enterAndPay(event, "Alex");
     expect(payments.checkouts[0]).toMatchObject({
-      lessonCents: 7500,
+      priceCents: 7500,
       feeCents: 250,
       capture: "automatic",
       accountId: "acct_club",

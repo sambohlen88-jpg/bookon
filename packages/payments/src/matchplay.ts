@@ -46,7 +46,7 @@ import {
   mpResultReportedEmail,
   type EmailMessage,
 } from "@bookon/email";
-import { BookingProblem, type LessonContext } from "./bookings";
+import { BookingProblem, type PaymentContext } from "./context";
 import { clubInbox, clubTakesEntries } from "./club-events";
 
 /**
@@ -66,7 +66,7 @@ function portalLink(site: string, comp: Pick<MatchplayComp, "id" | "clubId">): s
   return `${site}/club/${comp.clubId}/matchplay/${comp.id}`;
 }
 
-async function send(ctx: LessonContext, message: EmailMessage): Promise<void> {
+async function send(ctx: PaymentContext, message: EmailMessage): Promise<void> {
   try {
     await ctx.mailer.send(message);
   } catch (error) {
@@ -81,7 +81,7 @@ function emailable<T extends { contactEmail: string | null }>(
   return Boolean(entry.contactEmail);
 }
 
-async function context(ctx: LessonContext, compId: string) {
+async function context(ctx: PaymentContext, compId: string) {
   const comp = await listedComp(ctx.db, compId, ctx.now);
   if (!comp) throw new Error(`Competition ${compId} is missing`);
   const club = (await clubById(ctx.db, comp.clubId))!;
@@ -103,7 +103,7 @@ export interface MpEntryRequest {
 }
 
 /** Enter online. Free entries go straight in; paid ones go to the checkout. Returns where to go next. */
-export async function startMpEntry(ctx: LessonContext, request: MpEntryRequest): Promise<string> {
+export async function startMpEntry(ctx: PaymentContext, request: MpEntryRequest): Promise<string> {
   const { comp } = request;
   const players = request.players.map((p) => ({ name: p.name.trim().slice(0, 80) }));
   if (players.length !== comp.teamSize || players.some((p) => !p.name))
@@ -142,7 +142,7 @@ export async function startMpEntry(ctx: LessonContext, request: MpEntryRequest):
     const checkout = await ctx.payments.createCheckout({
       bookingId: entry.id,
       description: `${comp.title} at ${club.name} (${players.map((p) => p.name).join(" & ")})`,
-      lessonCents: entry.feesCents,
+      priceCents: entry.feesCents,
       feeCents: entry.bookingFeeCents,
       accountId: club.paymentAccountId!,
       email: entry.contactEmail!,
@@ -159,7 +159,7 @@ export async function startMpEntry(ctx: LessonContext, request: MpEntryRequest):
   }
 }
 
-async function tellEntered(ctx: LessonContext, entry: MatchplayEntry) {
+async function tellEntered(ctx: PaymentContext, entry: MatchplayEntry) {
   const { comp, club, where } = await context(ctx, entry.compId);
   if (emailable(entry))
     await send(
@@ -176,7 +176,7 @@ async function tellEntered(ctx: LessonContext, entry: MatchplayEntry) {
 
 /** The golfer paid. Safe to call more than once; refunds at once if the competition was cancelled. */
 export async function mpEntryPaid(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   entryId: string,
   paymentId: string,
 ): Promise<MatchplayEntry | null> {
@@ -191,7 +191,7 @@ export async function mpEntryPaid(
   return entry;
 }
 
-export async function checkMpCheckout(ctx: LessonContext, entry: MatchplayEntry) {
+export async function checkMpCheckout(ctx: PaymentContext, entry: MatchplayEntry) {
   if (entry.status !== "checkout" || !entry.checkoutId) return entry;
   if (entry.provider !== ctx.payments.kind) return entry;
   const state = await ctx.payments.checkout(entry.checkoutId);
@@ -200,7 +200,7 @@ export async function checkMpCheckout(ctx: LessonContext, entry: MatchplayEntry)
   return entry;
 }
 
-export async function abandonMpCheckout(ctx: LessonContext, entry: MatchplayEntry) {
+export async function abandonMpCheckout(ctx: PaymentContext, entry: MatchplayEntry) {
   if (entry.status !== "checkout") return;
   if (entry.checkoutId && entry.provider === ctx.payments.kind) {
     const state = await ctx.payments.checkout(entry.checkoutId);
@@ -217,7 +217,7 @@ export async function abandonMpCheckout(ctx: LessonContext, entry: MatchplayEntr
 
 /** Money first, then the entry. Paid entries are refunded in full. */
 async function refundEntry(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   entry: MatchplayEntry,
   by: "golfer" | "club" | "comp",
   note: string | null,
@@ -244,7 +244,7 @@ async function refundEntry(
 }
 
 /** Golfers can withdraw (with a full refund) until the draw is made. */
-export async function withdrawMpByGolfer(ctx: LessonContext, entry: MatchplayEntry) {
+export async function withdrawMpByGolfer(ctx: PaymentContext, entry: MatchplayEntry) {
   const comp = (await compById(ctx.db, entry.compId))!;
   if (entry.status !== "entered" || comp.status !== "entries")
     throw new BookingProblem("The draw has been made, so please contact the club to withdraw.");
@@ -253,7 +253,7 @@ export async function withdrawMpByGolfer(ctx: LessonContext, entry: MatchplayEnt
 
 /** The club takes an entry out before the draw, with or without a refund. */
 export async function withdrawMpByClub(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   entry: MatchplayEntry,
   options: { refund: boolean; note: string | null },
 ) {
@@ -265,7 +265,7 @@ export async function withdrawMpByClub(
   return refundEntry(ctx, entry, "club", options.note, options.refund);
 }
 
-async function refundCancelledComps(ctx: LessonContext, compId?: string): Promise<number> {
+async function refundCancelledComps(ctx: PaymentContext, compId?: string): Promise<number> {
   let done = 0;
   for (const { entry } of await mpEntriesToRefund(ctx.db, compId)) {
     if (entry.paymentId && entry.provider !== ctx.payments.kind) continue;
@@ -280,7 +280,7 @@ async function refundCancelledComps(ctx: LessonContext, compId?: string): Promis
 
 /** Cancel a competition: everyone is told, and anyone who paid is refunded in full. */
 export async function cancelCompByClub(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   comp: MatchplayComp,
   note: string | null,
   actor: Actor,
@@ -293,7 +293,7 @@ export async function cancelCompByClub(
 /* The draw and matches */
 
 /** Email both sides of a match their opponent, and the date to play by. */
-async function tellMatch(ctx: LessonContext, match: MatchplayMatch) {
+async function tellMatch(ctx: PaymentContext, match: MatchplayMatch) {
   if (!match.entryA || !match.entryB) return;
   const { comp, where } = await context(ctx, match.compId);
   const a = (await mpEntryById(ctx.db, match.entryA))!;
@@ -322,7 +322,7 @@ async function tellMatch(ctx: LessonContext, match: MatchplayMatch) {
 
 /** After a result stands: tell both sides, set up the next match, or crown the winner. */
 async function afterDecided(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   result: { match: MatchplayMatch; advanced: Advanced },
   byClub: boolean,
 ) {
@@ -354,7 +354,7 @@ async function afterDecided(
 
 /** Publish the draw and email everyone their first match (or their bye). */
 export async function publishDrawAndTell(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   comp: MatchplayComp,
   actor: Actor,
 ): Promise<number> {
@@ -379,7 +379,7 @@ export async function publishDrawAndTell(
 
 /** One side reports the result; the other is asked to confirm or dispute. */
 export async function reportAndTell(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   match: MatchplayMatch,
   by: MatchplayEntry,
   winnerEntryId: string,
@@ -407,7 +407,7 @@ export async function reportAndTell(
 }
 
 export async function confirmAndTell(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   match: MatchplayMatch,
   by: MatchplayEntry,
 ) {
@@ -417,7 +417,7 @@ export async function confirmAndTell(
 }
 
 export async function disputeAndTell(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   match: MatchplayMatch,
   by: MatchplayEntry,
   note: string | null,
@@ -445,7 +445,7 @@ export async function disputeAndTell(
 
 /** The club records a result or awards a walkover. */
 export async function clubResultAndTell(
-  ctx: LessonContext,
+  ctx: PaymentContext,
   match: MatchplayMatch,
   winnerEntryId: string,
   score: string,
@@ -457,7 +457,7 @@ export async function clubResultAndTell(
 
 /* Worker */
 
-async function closeMpCheckout(ctx: LessonContext, entry: MatchplayEntry) {
+async function closeMpCheckout(ctx: PaymentContext, entry: MatchplayEntry) {
   if (entry.checkoutId && entry.provider === ctx.payments.kind && ctx.payments.kind === "stripe") {
     const state = await ctx.payments.checkout(entry.checkoutId);
     if (state.status === "complete" && state.paymentId) {
@@ -474,7 +474,7 @@ async function closeMpCheckout(ctx: LessonContext, entry: MatchplayEntry) {
  * remind players before the play-by date, tell clubs about overdue matches,
  * close unpaid checkouts and refund anyone in a cancelled competition.
  */
-export async function tidyMatchplay(ctx: LessonContext) {
+export async function tidyMatchplay(ctx: PaymentContext) {
   let closed = 0;
   for (const entry of await staleMpCheckouts(ctx.db, ctx.now)) {
     try {

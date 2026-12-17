@@ -1,6 +1,7 @@
 import {
   addPerthDays,
   eachPerthDate,
+  PAUSED_PLATFORMS,
   perthDate,
   type CourseAdapter,
   type DateRange,
@@ -25,14 +26,6 @@ export interface PollResult {
   teeTimes: number;
   error?: string;
 }
-
-/**
- * Platforms BookOn doesn't read for now. MiClub (27 October 2026): MiClub
- * said it doesn't endorse automated reading of timesheets and isn't taking new
- * integrations until about the end of Q1 2027, so the owner paused it. See
- * docs/platforms.md. Their courses stay on the site; only the reading stops.
- */
-export const PAUSED_PLATFORMS: readonly Platform[] = ["miclub"];
 
 /** Counts the pages one course requests, as courses share one HTTP client and poll in parallel. */
 function countingClient(http: HttpClient): HttpClient & { count: number } {

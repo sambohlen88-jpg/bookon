@@ -91,22 +91,26 @@ export default async function CoursePage({
   // The tee sheet: free times for the next two weeks, for the golfer's choices.
   const query = await searchParams;
   const chosen = sheetOptions(query, venue, today);
-  const sheetResult = (
-    await searchTeeTimes(
-      db,
-      {
-        dateFrom: today,
-        dateTo: addPerthDays(today, SHEET_DAYS - 1),
-        timeFrom: EARLIEST_TIME,
-        timeTo: latestTime(play),
-        players: chosen.players,
-        holes: venue ? null : chosen.holes,
-        courseSlugs: [course.slug],
-        ...(venue ? { play: "bays" as const, minutes: chosen.minutes } : {}),
-      },
-      now,
-    )
-  ).courses[0];
+  // A paused MiClub course (Milestone 29) has no live times: golfers check with the club.
+  const live = course.live;
+  const sheetResult = !live
+    ? undefined
+    : (
+        await searchTeeTimes(
+          db,
+          {
+            dateFrom: today,
+            dateTo: addPerthDays(today, SHEET_DAYS - 1),
+            timeFrom: EARLIEST_TIME,
+            timeTo: latestTime(play),
+            players: chosen.players,
+            holes: venue ? null : chosen.holes,
+            courseSlugs: [course.slug],
+            ...(venue ? { play: "bays" as const, minutes: chosen.minutes } : {}),
+          },
+          now,
+        )
+      ).courses[0];
   const sheetDayList = sheetDays(sheetResult, today);
   const sheet = { ...chosen, day: chosen.day ?? defaultDay(sheetDayList) };
   const photoId = (await approvedCoursePhotos(db)).get(course.id) ?? null;
@@ -204,11 +208,11 @@ export default async function CoursePage({
                 </a>
               </div>
               <div className="mt-1 flex items-center gap-1">
-                {!venue && (
+                {!venue && live && (
                   <ShareButton query={weekSearch} course={course.slug} courseName={course.name} />
                 )}
-                {/* Alerts are for golf courses (Milestone 28). */}
-                {!venue && <AlertBell slug={course.slug} name={course.name} />}
+                {/* Alerts are for golf courses with live times (Milestones 28 and 29). */}
+                {!venue && live && <AlertBell slug={course.slug} name={course.name} />}
                 <FavouriteStar
                   courseId={course.id}
                   name={course.name}
@@ -222,18 +226,41 @@ export default async function CoursePage({
               <p className="mt-4 whitespace-pre-line">{profile.extras.description}</p>
             )}
 
-            <TeeSheet
-              slug={course.slug}
-              courseId={course.id}
-              courseName={course.name}
-              venue={venue}
-              indoor={course.kind === "simulator"}
-              result={sheetResult}
-              days={sheetDayList}
-              options={sheet}
-              forecast={forecast?.hours}
-              now={now}
-            />
+            {live ? (
+              <TeeSheet
+                slug={course.slug}
+                courseId={course.id}
+                courseName={course.name}
+                venue={venue}
+                indoor={course.kind === "simulator"}
+                result={sheetResult}
+                days={sheetDayList}
+                options={sheet}
+                forecast={forecast?.hours}
+                now={now}
+              />
+            ) : (
+              <section
+                aria-labelledby="availability"
+                className="mt-6 rounded-xl border border-border p-5"
+              >
+                <h2 id="availability" className="text-xl font-semibold">
+                  Tee times
+                </h2>
+                <p className="mt-2 text-muted">
+                  BookOn can&apos;t show live tee times for {course.name} right now. Check
+                  what&apos;s free and book on the club&apos;s own booking page.
+                </p>
+                <a
+                  href={clubLink}
+                  target="_blank"
+                  rel="noopener"
+                  className={`${primaryButton} mt-4 text-center`}
+                >
+                  Check availability at {shortCourseName(course.name)}
+                </a>
+              </section>
+            )}
 
             {rates.length > 0 && <PriceList rates={rates} />}
 
@@ -360,13 +387,21 @@ export default async function CoursePage({
 
           <aside className="mt-8 md:mt-10">
             <div className="flex flex-col gap-3 rounded-xl border border-border p-5 md:sticky md:top-[calc(var(--header-height)+1.5rem)]">
-              <Link href={weekSearch} className={primaryButton}>
-                {venue ? "See free bays" : "See tee times"}
-              </Link>
-              <a href={clubLink} target="_blank" rel="noopener" className={secondaryButton}>
-                Go to the {venue ? "venue" : "club"}&apos;s booking page
-              </a>
-              {venue ? null : user ? (
+              {live ? (
+                <>
+                  <Link href={weekSearch} className={primaryButton}>
+                    {venue ? "See free bays" : "See tee times"}
+                  </Link>
+                  <a href={clubLink} target="_blank" rel="noopener" className={secondaryButton}>
+                    Go to the {venue ? "venue" : "club"}&apos;s booking page
+                  </a>
+                </>
+              ) : (
+                <a href={clubLink} target="_blank" rel="noopener" className={primaryButton}>
+                  Check availability
+                </a>
+              )}
+              {venue || !live ? null : user ? (
                 <form action={createAlertFromSearch}>
                   <input type="hidden" name="query" value={weekSearch.replace(/^\/search\?/, "")} />
                   <button type="submit" className={`${secondaryButton} w-full`}>

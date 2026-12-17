@@ -29,7 +29,7 @@ import {
 } from "@bookon/payments";
 import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
-import { lessonContext } from "@/lib/lessons";
+import { paymentContext } from "@/lib/payments";
 import { parseClubEntry, parseCompForm } from "@/lib/matchplay-form";
 
 /**
@@ -51,7 +51,7 @@ async function teamComp(formData: FormData) {
 }
 
 async function context(page: string) {
-  const ctx = await lessonContext();
+  const ctx = await paymentContext();
   if (!ctx) go(page, { problem: "This isn't available right now." });
   return ctx!;
 }

@@ -3,8 +3,10 @@ import {
   addPerthDays,
   distanceKm,
   eachPerthDate,
+  hasLiveTimes,
   perthDate,
   perthToUtc,
+  type Platform,
   type VenueKind,
 } from "@bookon/core";
 import type { Database } from "./client";
@@ -114,8 +116,14 @@ export interface CourseResult {
 }
 
 export interface SearchResult {
+  /** Courses whose times BookOn reads. */
   courses: CourseResult[];
   totalTeeTimes: number;
+  /**
+   * Courses that match but whose platform is paused or unread (MiClub, from
+   * Milestone 29): golfers check times on the club's own booking page.
+   */
+  bookWithClub: CourseResult["course"][];
 }
 
 export interface SearchableCourse {
@@ -128,6 +136,9 @@ export interface SearchableCourse {
   area: string | null;
   latitude: number | null;
   longitude: number | null;
+  platform: Platform;
+  /** BookOn shows live times for this course (its platform isn't paused or unread). */
+  live: boolean;
 }
 
 /**
@@ -146,9 +157,14 @@ export function withinReach<T extends { latitude: number | null; longitude: numb
   );
 }
 
+const withLive = <T extends { platform: Platform }>(row: T) => ({
+  ...row,
+  live: hasLiveTimes(row.platform),
+});
+
 /** Courses that can appear in search, for the course filter. */
 export async function listSearchableCourses(db: Database): Promise<SearchableCourse[]> {
-  return db
+  const rows = await db
     .select({
       id: courses.id,
       slug: courses.slug,
@@ -158,10 +174,12 @@ export async function listSearchableCourses(db: Database): Promise<SearchableCou
       area: courses.area,
       latitude: courses.latitude,
       longitude: courses.longitude,
+      platform: courses.platform,
     })
     .from(courses)
     .where(eq(courses.enabled, true))
     .orderBy(courses.name);
+  return rows.map(withLive);
 }
 
 export interface CourseDetails extends SearchableCourse {
@@ -180,6 +198,7 @@ const detailColumns = {
   area: courses.area,
   latitude: courses.latitude,
   longitude: courses.longitude,
+  platform: courses.platform,
   holes: courses.holes,
   bookingWindowDays: courses.bookingWindowDays,
   websiteUrl: courses.websiteUrl,
@@ -188,11 +207,12 @@ const detailColumns = {
 
 /** Every searchable course with the details its public page shows. */
 export async function listCourseDetails(db: Database): Promise<CourseDetails[]> {
-  return db
+  const rows = await db
     .select(detailColumns)
     .from(courses)
     .where(eq(courses.enabled, true))
     .orderBy(courses.name);
+  return rows.map(withLive);
 }
 
 /** One searchable course, or null when there's none by that name (or it's switched off). */
@@ -201,7 +221,7 @@ export async function courseDetails(db: Database, slug: string): Promise<CourseD
     .select(detailColumns)
     .from(courses)
     .where(and(eq(courses.enabled, true), eq(courses.slug, slug)));
-  return course ?? null;
+  return course ? withLive(course) : null;
 }
 
 export async function searchTeeTimes(
@@ -211,7 +231,7 @@ export async function searchTeeTimes(
   staleAfterMs = STALE_AFTER_MS,
 ): Promise<SearchResult> {
   const play = params.play ?? "golf";
-  const courseRows = await db
+  const matched = await db
     .select()
     .from(courses)
     .where(
@@ -227,7 +247,9 @@ export async function searchTeeTimes(
     )
     .orderBy(courses.name)
     .then((rows) => (params.near ? withinReach(rows, params.near) : rows));
-  if (courseRows.length === 0) return { courses: [], totalTeeTimes: 0 };
+  const bookWithClub = matched.filter((c) => !hasLiveTimes(c.platform)).map(resultCourse);
+  const courseRows = matched.filter((c) => hasLiveTimes(c.platform));
+  if (courseRows.length === 0) return { courses: [], totalTeeTimes: 0, bookWithClub };
 
   const courseIds = courseRows.map((c) => c.id);
   const dates = eachPerthDate(params.dateFrom, params.dateTo);
@@ -332,17 +354,7 @@ export async function searchTeeTimes(
         : byStartTime(rows, course.bookingUrl);
 
     return {
-      course: {
-        id: course.id,
-        slug: course.slug,
-        name: course.name,
-        suburb: course.suburb,
-        kind: course.kind,
-        bookingUrl: course.bookingUrl,
-        area: course.area,
-        latitude: course.latitude,
-        longitude: course.longitude,
-      },
+      course: resultCourse(course),
       teeTimes,
       checkedAt,
       fullyBooked: freshDates.size > 0 && freeThatDay === 0,
@@ -357,7 +369,25 @@ export async function searchTeeTimes(
     return first(a) - first(b);
   });
 
-  return { courses: results, totalTeeTimes: results.reduce((n, r) => n + r.teeTimes.length, 0) };
+  return {
+    courses: results,
+    totalTeeTimes: results.reduce((n, r) => n + r.teeTimes.length, 0),
+    bookWithClub,
+  };
+}
+
+function resultCourse(course: typeof courses.$inferSelect): CourseResult["course"] {
+  return {
+    id: course.id,
+    slug: course.slug,
+    name: course.name,
+    suburb: course.suburb,
+    kind: course.kind,
+    bookingUrl: course.bookingUrl,
+    area: course.area,
+    latitude: course.latitude,
+    longitude: course.longitude,
+  };
 }
 
 /**

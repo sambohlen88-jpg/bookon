@@ -3,18 +3,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatAgo, formatPerthDay, formatPerthTime, perthDate } from "@bookon/core";
 import {
-  coachById,
   entriesForGolfer,
-  groupBookingsForGolfer,
   isSubscribed,
-  lessonsForGolfer,
   listAlerts,
   listFavourites,
   listPushSubscriptions,
   listSearchableCourses,
   listVisits,
   type Alert,
-  type Coach,
 } from "@bookon/db";
 import {
   changeAlert,
@@ -40,21 +36,11 @@ export const metadata: Metadata = { title: "My account · BookOn" };
 const TABS = [
   { id: "courses", label: "My courses" },
   { id: "alerts", label: "Alerts" },
-  { id: "lessons", label: "Lessons" },
+  { id: "entries", label: "Competitions" },
   { id: "visits", label: "Looked at" },
   { id: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
-
-const LESSON_STATUS = {
-  checkout: "not paid",
-  requested: "waiting for the coach",
-  confirmed: "booked",
-  declined: "declined",
-  lapsed: "lapsed",
-  cancelled: "cancelled",
-  abandoned: "not paid",
-} as const;
 
 const section = "mt-6";
 const heading = "text-lg font-semibold";
@@ -67,7 +53,9 @@ export default async function AccountPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { error, tab: asked, newsletter, alert: alertSaved } = await searchParams;
+  const { error, tab: askedTab, newsletter, alert: alertSaved } = await searchParams;
+  // Old links to the Lessons tab (coaching was removed in Milestone 29) open Competitions.
+  const asked = askedTab === "lessons" ? "entries" : askedTab;
   const tab: Tab = TABS.some((t) => t.id === asked) ? (asked as Tab) : "courses";
   const user = await currentUser();
   if (!user)
@@ -76,22 +64,18 @@ export default async function AccountPage({
     );
   const db = getDb();
   const now = new Date();
-  const [favourites, alerts, visits, courses, devices, publicKey, lessons] = [
+  const [favourites, alerts, visits, courses, devices, publicKey] = [
     await listFavourites(db, user.id),
     await listAlerts(db, user.id),
     await listVisits(db, user.id),
     await listSearchableCourses(db),
     await listPushSubscriptions(db, user.id),
     await pushPublicKey(),
-    tab === "lessons" ? await lessonsForGolfer(db, user.email, user.id) : [],
   ];
-  const groups = tab === "lessons" ? await groupBookingsForGolfer(db, user.email, user.id) : [];
   // Club event entries (Milestone 21).
-  const entries = tab === "lessons" ? await entriesForGolfer(db, user.email, user.id) : [];
-  const lessonCoaches = new Map<string, Coach | null>();
-  for (const id of [...lessons.map((l) => l.coachId), ...groups.map((g) => g.session.coachId)])
-    if (!lessonCoaches.has(id)) lessonCoaches.set(id, await coachById(db, id));
+  const entries = tab === "entries" ? await entriesForGolfer(db, user.email, user.id) : [];
   const courseNames = new Map(courses.map((c) => [c.slug, c.name]));
+  const pausedSlugs = new Set(courses.filter((c) => !c.live).map((c) => c.slug));
   // The newsletter (Milestone 27), shown under Settings.
   const subscribed = tab === "settings" ? await isSubscribed(db, user.email) : false;
 
@@ -199,7 +183,7 @@ export default async function AccountPage({
                       key={a.id}
                       className="flex flex-col gap-3 border-t border-border px-4 py-3 first:border-t-0"
                     >
-                      <AlertSummary alert={a} courseNames={courseNames} />
+                      <AlertSummary alert={a} courseNames={courseNames} pausedSlugs={pausedSlugs} />
                       {a.status !== "ended" && (
                         <AlertChannels alert={a} canPush={devices.length > 0} />
                       )}
@@ -258,56 +242,20 @@ export default async function AccountPage({
           </>
         )}
 
-        {tab === "lessons" && (
-          <section className={section} aria-labelledby="lessons">
-            <h2 id="lessons" className={heading}>
-              Lessons
+        {tab === "entries" && (
+          <section className={section} aria-labelledby="entries">
+            <h2 id="entries" className={heading}>
+              Competitions
             </h2>
-            {lessons.length === 0 && groups.length === 0 && entries.length === 0 ? (
+            {entries.length === 0 ? (
               <p className="mt-2 text-sm text-muted">
-                Lessons, group sessions and competitions you book and pay for on BookOn show up
-                here.{" "}
-                <Link href="/coaches" className="text-brand">
-                  Find a coach
+                Competitions you enter and pay for on BookOn show up here.{" "}
+                <Link href="/competitions" className="text-brand">
+                  See what&apos;s on
                 </Link>
               </p>
             ) : (
               <ul className={card}>
-                {lessons.map((l) => (
-                  <li key={l.id} className={row}>
-                    <span>
-                      <span className="block font-medium">
-                        {lessonCoaches.get(l.coachId)?.profile?.name ?? "Coach"} · {l.rate.name}
-                      </span>
-                      <span className="block text-sm text-muted">
-                        {formatPerthDay(perthDate(l.startTime))} {formatPerthTime(l.startTime)} ·{" "}
-                        {LESSON_STATUS[l.status]}
-                      </span>
-                    </span>
-                    <Link href={`/lessons/${l.manageToken}`} className={secondaryButton}>
-                      Open
-                    </Link>
-                  </li>
-                ))}
-                {groups.map(({ booking: b, session: s }) => (
-                  <li key={b.id} className={row}>
-                    <span>
-                      <span className="block font-medium">
-                        {lessonCoaches.get(s.coachId)?.profile?.name ?? "Coach"} · {s.title}
-                        {b.spots > 1 ? ` (${b.spots} spots)` : ""}
-                      </span>
-                      <span className="block text-sm text-muted">
-                        {formatPerthDay(perthDate(s.startTime))} {formatPerthTime(s.startTime)} ·{" "}
-                        {b.status === "cancelled" || s.status === "cancelled"
-                          ? "Cancelled"
-                          : "Booked"}
-                      </span>
-                    </span>
-                    <Link href={`/sessions/${b.manageToken}`} className={secondaryButton}>
-                      Open
-                    </Link>
-                  </li>
-                ))}
                 {entries.map(({ entry: e, event, clubName }) => (
                   <li key={e.id} className={row}>
                     <span>

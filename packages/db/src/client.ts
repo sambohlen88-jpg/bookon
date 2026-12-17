@@ -78,3 +78,8 @@ export function postgresOptions(url: string): {
  * `pnpm db:dev`, which lets the web app and the worker share one database.
  */
 export const LOCAL_DATABASE_URL = "postgres://postgres@127.0.0.1:5433/postgres";
+
+/** Whether the database is a local one, where example data (like sample articles) may be added. */
+export function isLocalDatabaseUrl(url: string): boolean {
+  return url.startsWith("pglite:") || /@(127\.0\.0\.1|localhost):/.test(url);
+}

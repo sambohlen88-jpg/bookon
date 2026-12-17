@@ -378,7 +378,17 @@ function HeroFreeSoon({
   seeAll: string;
 }) {
   const rows = firstTimes(results, 3);
-  if (rows.length === 0) return null;
+  // Nothing free soon at the courses BookOn reads (Milestone 29).
+  if (rows.length === 0)
+    return (
+      <p className="mt-12 max-w-xl text-sm text-hero-muted">
+        No live times in the next day or so.{" "}
+        <Link href={seeAll} className="font-semibold text-hero-fg underline underline-offset-4">
+          Search every course
+        </Link>{" "}
+        or check a course with the club.
+      </p>
+    );
   return (
     <section aria-labelledby="hero-free-soon" className="mt-12 max-w-xl">
       <div className="flex items-baseline justify-between gap-3">
@@ -434,7 +444,7 @@ function HeroFreeSoon({
   );
 }
 
-/** Ways into the rest of BookOn: sims and ranges, and coaches. */
+/** Ways into the rest of BookOn: sims and ranges, and club competitions. */
 function Shortcuts({
   baysSearch,
   venues,
@@ -459,7 +469,11 @@ function Shortcuts({
           },
         ]
       : []),
-    { href: "/coaches", title: "Find a coach", body: "Golf pros near you, and when they teach." },
+    {
+      href: "/competitions",
+      title: "Competitions",
+      body: "Open days and match play at Perth clubs.",
+    },
   ];
   return (
     <nav aria-label="More on BookOn" className={tone === "hero" ? "mt-6 max-w-xl" : "mt-10"}>

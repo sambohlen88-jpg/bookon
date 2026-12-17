@@ -287,21 +287,16 @@ The owner approved weather and Near me on 18 October 2026. Neither is a booking 
 - **How we use it:** `pnpm courses:locate` (`apps/worker/src/locate.ts`) prints what it finds for a person to check, and saves only with `--save`. Results go in `packages/db/src/course-locations.ts` and the database. Admins can correct any course.
 - **Run 18 October 2026:** 21 courses found by name. 8 that the map names differently were found and checked by hand. All 29 are in `course-locations.ts`.
 
-### Coaches' own calendar links (Milestone 16, 20 October 2026)
+### Coaches' own calendar links (Milestone 16, removed in Milestone 29)
 
-The owner approved reading calendar links coaches give BookOn on 20 October 2026 ("approve", to "OK to read the calendar links coaches give us"). These aren't booking platforms: each is one coach's own private calendar address, read the way a calendar app reads it.
+Coaching was removed on 17 December 2026, and with it the calendar reader. BookOn no longer reads anyone's calendar links. The approval from 20 October 2026 lapses; reading calendars again needs a new approval.
 
-- **What:** Google Calendar's "secret address in iCal format", iCloud public calendar links and Outlook published calendars (iCalendar files). Only those three services are accepted (`normaliseCalendarUrl` in `packages/adapters/src/calendar`), including after redirects, so a pasted link can never point the worker at another server.
-- **How we use it:** the worker reads each link at most every 25 minutes (once a pass) with the BookOnBot user agent, and when the coach saves it or taps Check now. Files over 5 MB are refused. Only start and end times of busy events in the next five weeks are kept; events marked free, cancelled events and BookOn's own lessons are skipped. Parsing uses `ical.js` (Mozilla, MPL 2.0, pinned).
-- **Not robots.txt-checked:** like a calendar app, BookOn reads a private address its owner gave it; it doesn't crawl. Tests use hand-written calendar files (`packages/adapters/fixtures/calendar/`).
-- **Not checked live yet:** this cloud environment can't reach Google, iCloud or Outlook.
+### Stripe (payments, Milestone 15, 19 October 2026; clubs only since Milestone 29)
 
-### Stripe (lesson payments, Milestone 15, 19 October 2026)
+The owner approved taking payments through Stripe Connect on 19 October 2026 ("Go with your suggestions"), first for coaches' lessons. Since Milestone 29 (coaching removed) it's used for clubs only: event and match play entries now, the BookOn booking system next. Stripe isn't a booking platform BookOn reads: it's the payment service BookOn calls, with BookOn's own keys.
 
-The owner approved taking lesson payments through Stripe Connect on 19 October 2026 ("Go with your suggestions"). Stripe isn't a booking platform BookOn reads: it's the payment service BookOn calls, with BookOn's own keys.
-
-- **What:** Stripe Connect with Express accounts for coaches (Stripe collects their ID, ABN and bank details; BookOn never sees them), and Stripe Checkout for golfers (card, Apple Pay, Google Pay on Stripe's page; BookOn never sees card numbers). Payments are destination charges: the golfer pays the lesson price plus BookOn's booking fee, the coach's account gets the lesson price, and BookOn keeps the fee. Cards are held at checkout (manual capture) and charged when the coach accepts.
-- **Terms:** Stripe's Services Agreement and Connected Account Agreement (coaches accept Stripe's terms during setup). Card fees come out of BookOn's share with destination charges. See https://stripe.com/au/legal and https://stripe.com/au/pricing.
+- **What:** Stripe Connect with Express accounts for clubs (Stripe collects the club's ABN, a contact's ID and bank details; BookOn never sees them), and Stripe Checkout for golfers (card, Apple Pay, Google Pay on Stripe's page; BookOn never sees card numbers). Payments are destination charges: the golfer pays the entry fee plus BookOn's booking fee, the club's account gets the entry fee, and BookOn keeps the fee.
+- **Terms:** Stripe's Services Agreement and Connected Account Agreement (clubs accept Stripe's terms during setup). Card fees come out of BookOn's share with destination charges. See https://stripe.com/au/legal and https://stripe.com/au/pricing.
 - **How we use it:** `packages/payments` (the official `stripe` library, pinned). Keys: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Webhook at `/api/stripe/webhook`.
 - **Not checked live yet:** this cloud environment can't reach api.stripe.com, so tests use hand-written Stripe responses (`packages/payments/fixtures/stripe/`). The owner's Stripe test mode is the first live check.
 

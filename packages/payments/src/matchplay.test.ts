@@ -22,7 +22,7 @@ import {
   type MatchplayMatch,
 } from "@bookon/db";
 import type { EmailMessage, Mailer } from "@bookon/email";
-import type { LessonContext } from "./bookings";
+import type { PaymentContext } from "./context";
 import { handlePaymentEvent } from "./events";
 import {
   cancelCompByClub,
@@ -95,7 +95,7 @@ let courseId: string;
 let payments: RecordingPayments;
 let mail: Inbox;
 
-function ctx(at = now): LessonContext {
+function ctx(at = now): PaymentContext {
   return { db: handle.db, payments, mailer: mail, site, now: at };
 }
 
@@ -186,7 +186,7 @@ describe("entering", () => {
       contactPhone: "+61491570110",
     });
     const checkout = payments.checkouts[0]!;
-    expect(checkout).toMatchObject({ lessonCents: 4000, feeCents: 250, capture: "automatic" });
+    expect(checkout).toMatchObject({ priceCents: 4000, feeCents: 250, capture: "automatic" });
     await handlePaymentEvent(ctx(), {
       type: "checkout.complete",
       checkoutId: checkout.id,

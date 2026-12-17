@@ -30,7 +30,24 @@ export function FreeSoon({
   limit?: number;
 }) {
   const rows = firstTimes(results, limit);
-  if (rows.length === 0) return null;
+  // Nothing free soon at the courses BookOn reads (Milestone 29): point to the wider search.
+  if (rows.length === 0)
+    return (
+      <section aria-labelledby="free-soon">
+        <h2 id="free-soon" className="text-lg font-semibold lg:text-2xl lg:font-bold">
+          {title}
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          No live times in the next day or so. Try a later day, or check a course with the club.
+        </p>
+        <Link
+          href={seeAll}
+          className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand"
+        >
+          Search every course
+        </Link>
+      </section>
+    );
   const today = perthDate(now);
   return (
     <section aria-labelledby="free-soon">

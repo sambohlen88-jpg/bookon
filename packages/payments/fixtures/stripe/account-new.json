@@ -1,9 +1,9 @@
 {
-  "id": "acct_1QcoachMia",
+  "id": "acct_1QclubCollier",
   "object": "account",
   "type": "express",
   "country": "AU",
-  "email": "mia@coach.test",
+  "email": "payments@club.test",
   "charges_enabled": false,
   "payouts_enabled": false,
   "details_submitted": false,

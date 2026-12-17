@@ -24,7 +24,6 @@ export default async function AdminHome() {
     { href: "/admin/listings", n: counts.listings, label: "join requests waiting" },
     { href: "/admin/photos", n: counts.photos, label: "photos to check" },
     { href: "/admin/clubs", n: counts.changeRequests, label: "booking page changes to check" },
-    { href: "/admin/coaches", n: counts.coaches, label: "coach listings and photos to check" },
     { href: "/admin/courses", n: troubled.length, label: "live courses with check problems" },
   ];
   return (

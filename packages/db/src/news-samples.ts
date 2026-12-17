@@ -94,7 +94,7 @@ Arrive 15 to 20 minutes early. Check in at the pro shop, pay if you haven't, and
 
 ## Want some help first?
 
-A lesson or two makes a big difference. [Find a coach near you](/coaches) on BookOn.`,
+A lesson or two makes a big difference. Many courses have a golf pro: ask in the pro shop.`,
   },
   {
     title: "Beating the heat: summer golf in Perth",

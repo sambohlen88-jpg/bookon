@@ -8,7 +8,7 @@ export const ANALYTICS_TABS = [
   { slug: "sources", label: "Where from" },
   { slug: "audience", label: "Who" },
   { slug: "tee-times", label: "Tee times" },
-  { slug: "bookings", label: "Coaching & events" },
+  { slug: "bookings", label: "Events" },
   { slug: "accounts", label: "Accounts" },
   { slug: "speed", label: "Speed" },
 ] as const;

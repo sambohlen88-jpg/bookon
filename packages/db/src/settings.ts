@@ -34,7 +34,7 @@ export async function setPitchContact(
   );
 }
 
-/** WA public holidays and school holidays for coaches' special rates (Milestone 19). */
+/** WA public holidays and school holidays (Milestone 19), kept for the booking system's holiday prices. */
 export async function waCalendar(db: Database): Promise<WaCalendar> {
   const [row] = await db.select().from(appSettings).where(eq(appSettings.key, "wa_calendar"));
   return (row?.value as WaCalendar | undefined) ?? DEFAULT_WA_CALENDAR;
@@ -62,4 +62,27 @@ export async function setWaCalendar(
     },
     now,
   );
+}
+
+/* ---------- BookOn's social accounts ---------- */
+
+export const SOCIAL_NETWORKS = ["instagram", "facebook", "tiktok"] as const;
+export type SocialLinks = Partial<Record<(typeof SOCIAL_NETWORKS)[number], string>>;
+
+export async function socialLinks(db: Database): Promise<SocialLinks> {
+  const [row] = await db.select().from(appSettings).where(eq(appSettings.key, "social"));
+  return (row?.value as SocialLinks | undefined) ?? {};
+}
+
+export async function setSocialLinks(
+  db: Database,
+  links: SocialLinks,
+  actor: Actor,
+  now: Date,
+): Promise<void> {
+  await db
+    .insert(appSettings)
+    .values({ key: "social", value: links, updatedAt: now })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value: links, updatedAt: now } });
+  await logChange(db, actor, { action: "Changed social links", details: links }, now);
 }

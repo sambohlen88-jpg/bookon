@@ -34,7 +34,9 @@ export default async function ManageAlertPage({
   const fromNotification = (await searchParams).new === "1";
   const db = getDb();
   const alert = await alertByManageToken(db, token);
-  const courseNames = new Map((await listSearchableCourses(db)).map((c) => [c.slug, c.name]));
+  const listed = await listSearchableCourses(db);
+  const courseNames = new Map(listed.map((c) => [c.slug, c.name]));
+  const pausedSlugs = new Set(listed.filter((c) => !c.live).map((c) => c.slug));
   const latest =
     alert && alert.status !== "deleted" ? await latestTimes(db, alert, new Date()) : [];
 
@@ -55,7 +57,7 @@ export default async function ManageAlertPage({
           </p>
         ) : (
           <div className="mt-4 flex flex-col gap-4 rounded-xl border border-border p-4">
-            <AlertSummary alert={alert} courseNames={courseNames} />
+            <AlertSummary alert={alert} courseNames={courseNames} pausedSlugs={pausedSlugs} />
             {alert.status === "ended" ? (
               <p className="text-sm text-muted">
                 This alert has ended because its dates have passed.
