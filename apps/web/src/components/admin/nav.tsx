@@ -9,7 +9,14 @@ export function AreaNav({
   links,
 }: {
   label: string;
-  links: { href: string; label: string; badge?: number; exact?: boolean }[];
+  links: {
+    href: string;
+    label: string;
+    badge?: number;
+    exact?: boolean;
+    /** Open with a full page load (the club's tee sheet, Milestone 30). */
+    reload?: boolean;
+  }[];
 }) {
   const path = usePathname();
   return (
@@ -19,9 +26,10 @@ export function AreaNav({
           const active = l.exact
             ? path === l.href
             : path === l.href || path.startsWith(`${l.href}/`);
+          const Anchor = l.reload ? "a" : Link;
           return (
             <li key={l.href}>
-              <Link
+              <Anchor
                 href={l.href}
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-10 items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 text-sm ${active ? "bg-surface font-semibold text-brand" : "text-muted hover:text-foreground"}`}
@@ -32,7 +40,7 @@ export function AreaNav({
                     {l.badge}
                   </span>
                 ) : null}
-              </Link>
+              </Anchor>
             </li>
           );
         })}

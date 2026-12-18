@@ -192,7 +192,7 @@ const CATEGORIES = [
   "membership",
   "other",
 ] as const;
-const DAYS = ["any", "weekday", "weekend", "public_holiday", "custom"] as const;
+const DAYS = ["any", "weekday", "weekend", "public_holiday", "school_holiday", "custom"] as const;
 const PLAYERS = [
   "any",
   "adult",

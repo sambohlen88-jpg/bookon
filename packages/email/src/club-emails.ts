@@ -19,6 +19,7 @@ const DAYS = {
   weekday: "Midweek (Mon–Fri)",
   weekend: "Weekends",
   public_holiday: "Public holidays",
+  school_holiday: "WA school holidays",
   custom: "",
 } as const;
 const PLAYERS = {

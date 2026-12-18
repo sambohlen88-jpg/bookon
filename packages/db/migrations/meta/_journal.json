@@ -169,6 +169,13 @@
       "when": 1797481913950,
       "tag": "0023_remove_coaching",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797605121972,
+      "tag": "0024_tee_sheet",
+      "breakpoints": true
     }
   ]
 }

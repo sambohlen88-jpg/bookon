@@ -19,7 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { WeatherHour } from "@bookon/core";
+import type { BlockKind, TeeSheetSettings, WeatherHour } from "@bookon/core";
 import type { SearchParams } from "./search";
 import type { SharedCourse } from "./shares";
 
@@ -719,6 +719,8 @@ export const rateDaysEnum = pgEnum("rate_days", [
   "public_holiday",
   /** The days in `days_of_week`. */
   "custom",
+  /** WA school holidays (Milestone 30), from the WA calendar in Admin, Settings. */
+  "school_holiday",
 ]);
 export const ratePlayerEnum = pgEnum("rate_player", [
   "any",
@@ -1121,4 +1123,99 @@ export const newsletterSubscribers = pgTable(
     syncError: text("sync_error"),
   },
   (t) => [index("newsletter_subscribers_status_idx").on(t.status)],
+);
+
+/*
+ * The BookOn tee sheet (Milestone 30): a club's own tee times, run by its
+ * staff. Dates and times are Perth's (`date`, "06:00"); `start_time` is UTC.
+ */
+
+/** One course's tee sheet settings: its weekly pattern and how times work. */
+export const teeSheets = pgTable("tee_sheets", {
+  courseId: uuid("course_id")
+    .primaryKey()
+    .references(() => courses.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id")
+    .notNull()
+    .references(() => clubs.id, { onDelete: "cascade" }),
+  settings: jsonb("settings").$type<TeeSheetSettings>().notNull(),
+  updatedBy: text("updated_by").notNull(),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const teeBlockKindEnum = pgEnum("tee_block_kind", [
+  "competition",
+  "maintenance",
+  "members",
+  "closed",
+  "other",
+]);
+
+/** Times nobody can book on a date: a competition, maintenance, members only, or closed. */
+export const teeBlocks = pgTable(
+  "tee_blocks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    date: date("date", { mode: "string" }).notNull(),
+    /** Null for the whole day. */
+    timeFrom: text("time_from"),
+    timeTo: text("time_to"),
+    /** 1 or 10, or null for both tees. */
+    tee: smallint("tee"),
+    kind: teeBlockKindEnum("kind").$type<BlockKind>().notNull(),
+    note: text("note"),
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tee_blocks_course_date_idx").on(t.courseId, t.date)],
+);
+
+export const teeBookingStatusEnum = pgEnum("tee_booking_status", ["booked", "cancelled"]);
+/** Who made the booking: club staff now; golfers online from Milestone 31. */
+export const teeBookingSourceEnum = pgEnum("tee_booking_source", ["staff", "online"]);
+
+/** A group on the tee sheet. */
+export const teeBookings = pgTable(
+  "tee_bookings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    playDate: date("play_date", { mode: "string" }).notNull(),
+    /** Perth wall-clock time, "06:00", as on the sheet. */
+    time: text("time").notNull(),
+    startTime: timestamp("start_time", { withTimezone: true }).notNull(),
+    tee: smallint("tee").notNull().default(1),
+    holes: smallint("holes").notNull(),
+    players: smallint("players").notNull(),
+    /** The person the booking is under. */
+    name: text("name").notNull(),
+    /** The others in the group, if given. */
+    otherNames: text("other_names"),
+    phone: text("phone"),
+    email: text("email"),
+    notes: text("notes"),
+    source: teeBookingSourceEnum("source").notNull().default("staff"),
+    status: teeBookingStatusEnum("status").notNull().default("booked"),
+    checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
+    checkedInBy: text("checked_in_by"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledBy: text("cancelled_by"),
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("tee_bookings_course_date_idx").on(t.courseId, t.playDate),
+    check("tee_bookings_players_check", sql`${t.players} between 1 and 5`),
+    check("tee_bookings_holes_check", sql`${t.holes} in (9, 18)`),
+  ],
 );

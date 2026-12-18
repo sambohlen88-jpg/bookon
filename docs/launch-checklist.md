@@ -8,6 +8,8 @@ Things that must be done before BookOn launches publicly (SPEC section 11: the l
 - [ ] **A pilot club** for the booking system, and when it runs alongside its current system.
 - [ ] **Booking system terms for clubs** (what BookOn provides, uptime, who owns the club's data, ending the agreement) and **booking terms for golfers** (cancellations and refunds are the club's rules), reviewed by a lawyer before the pilot.
 - [ ] Decide what happens to MiClub courses in the directory if MiClub never agrees to an integration: keep the "Check availability" links, or take them off.
+- [ ] **Privacy policy for club bookings (Milestone 30):** the tee sheet keeps golfers' names, phones and emails for the club. Add a section saying BookOn holds them for the club, before the pilot.
+- [ ] **In-app navigation in the production build (Milestone 30):** moving between some pages inside the app sometimes doesn't finish (see `docs/m30-review.md`). Check it on the hosted site and fix it before golfers book online.
 - [ ] Coaching was removed in Milestone 29. The worker drops its tables when it next starts (migration `0023_remove_coaching`), including any coach listings on the hosted database. Nothing to do unless you want a copy first: if so, export the coach tables from Supabase before the next deploy.
 
 ## Platform access (owner asked to be reminded)

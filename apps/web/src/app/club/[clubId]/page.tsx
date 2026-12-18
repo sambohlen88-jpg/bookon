@@ -2,7 +2,7 @@ import Link from "next/link";
 import { RATING_MIN_COUNT, addPerthDays, formatRating, perthDate, ratingCount } from "@bookon/core";
 import { courseActivity, coursesForClub, listChangeRequests, ratingSummaries } from "@bookon/db";
 import { PageTitle, Pill, panel } from "@/components/admin/ui";
-import { Notice } from "@/components/ui";
+import { Notice, primaryButton } from "@/components/ui";
 import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
 
@@ -46,6 +46,17 @@ export default async function ClubOverview({ params }: { params: Promise<{ clubI
           </div>
         ))}
       </div>
+      <section className={`${panel} mt-8`}>
+        <h2 className="text-lg font-semibold">Tee sheet</h2>
+        <p className="mt-1 text-muted">
+          Your own tee times: today&apos;s bookings, phone bookings and walk-ins, blocks and the
+          start sheet.
+        </p>
+        {/* A full page load, like every link into the day sheet (docs/m30-review.md). */}
+        <a href={`/club/${club.id}/tee-sheet`} className={`${primaryButton} mt-4`}>
+          Open the tee sheet
+        </a>
+      </section>
       <section className="mt-8">
         <h2 className="text-lg font-semibold">Your courses</h2>
         <ul className="mt-3 rounded-xl border border-border">

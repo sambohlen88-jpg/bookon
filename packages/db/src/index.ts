@@ -22,3 +22,4 @@ export * from "./matchplay";
 export * from "./analytics";
 export * from "./news";
 export * from "./newsletter";
+export * from "./tee-sheet";

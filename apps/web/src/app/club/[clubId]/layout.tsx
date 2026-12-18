@@ -22,7 +22,7 @@ export default async function ClubLayout({
       <div className="print:hidden">
         <SiteHeader />
       </div>
-      <div className="mx-auto max-w-md px-4 pb-12 pt-6 md:grid md:max-w-6xl md:grid-cols-[200px_minmax(0,1fr)] md:gap-10 md:px-6 md:pt-10">
+      <div className="mx-auto max-w-md px-4 pb-12 pt-6 md:grid md:max-w-6xl md:grid-cols-[200px_minmax(0,1fr)] md:gap-10 md:px-6 md:pt-10 print:block print:max-w-none print:p-0">
         <div className="mb-6 md:mb-0 print:hidden">
           <p className="mb-2 px-3 font-semibold">{club.name}</p>
           {admin && (
@@ -32,6 +32,7 @@ export default async function ClubLayout({
             label="Your club"
             links={[
               { href: base, label: "Overview", exact: true },
+              { href: `${base}/tee-sheet`, label: "Tee sheet", reload: true },
               { href: `${base}/details`, label: "Details" },
               { href: `${base}/prices`, label: "Prices" },
               { href: `${base}/events`, label: "Events" },
