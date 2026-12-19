@@ -2,12 +2,13 @@ import Link from "next/link";
 import { formatAgo } from "@bookon/core";
 import { adminCounts, listCoursesForAdmin } from "@bookon/db";
 import { PageTitle, panel } from "@/components/admin/ui";
+import { PasskeyNudge } from "@/components/passkey-nudge";
 import { requireAdmin } from "@/lib/access";
 import { PROBLEM_LABEL } from "@/lib/check-problems";
 import { getDb } from "@/lib/db";
 
 export default async function AdminHome() {
-  await requireAdmin();
+  const { user } = await requireAdmin();
   const db = getDb();
   const now = new Date();
   const counts = await adminCounts(db);
@@ -32,6 +33,7 @@ export default async function AdminHome() {
         title="Admin"
         intro={`${live.length} courses live, ${courses.length - live.length} switched off.`}
       />
+      <PasskeyNudge userId={user.id} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {cards.map((c) => (
           <Link key={c.href} href={c.href} className={`${panel} block hover:border-brand`}>

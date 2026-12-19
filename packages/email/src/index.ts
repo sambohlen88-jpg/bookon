@@ -7,3 +7,4 @@ export * from "./matchplay-emails";
 export * from "./analytics-emails";
 export * from "./news-emails";
 export * from "./mailchimp";
+export * from "./tee-emails";

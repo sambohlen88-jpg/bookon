@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { acceptEventTerms, acceptedEventTerms } from "@bookon/db";
 import { PaymentError, clubPaymentsSetupLink, usableAccount } from "@bookon/payments";
-import { requireClub } from "@/lib/access";
+import { requireClub, requireRecentCheck } from "@/lib/access";
 import { getDb } from "@/lib/db";
 import { paymentContext } from "@/lib/payments";
 
@@ -17,6 +17,8 @@ async function ownerOf(formData: FormData) {
   const back = (query: Record<string, string>): never =>
     redirect(`${page}?${new URLSearchParams(query)}`);
   if (access.role !== "owner") back({ problem: "Only the club's owner can set up payments." });
+  // Payment settings and payouts: confirm it's them first (Milestone 31).
+  await requireRecentCheck(page);
   const ctx = await paymentContext();
   if (!ctx) back({ problem: "Payments through BookOn aren't available right now." });
   return { ...access, ctx: ctx!, page, back };

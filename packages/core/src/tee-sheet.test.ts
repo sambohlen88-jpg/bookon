@@ -6,12 +6,17 @@ import {
   checkTeeSheetSettings,
   crossoverSlot,
   daySlots,
+  describePlayers,
   greenFeeCents,
+  liveOnSheet,
+  playerPrices,
+  priceLinesTotal,
   type RateLike,
   type TeeBlockLike,
   type TeeBookingLike,
   type TeeSheetSettings,
 } from "./tee-sheet";
+import { openOnlineTimes } from "./online-booking";
 import { DEFAULT_WA_CALENDAR } from "./wa-calendar";
 
 // Friday 15 January 2027 (school holidays), Saturday 16, and Tuesday 26 (Australia Day).
@@ -212,5 +217,107 @@ describe("green fees", () => {
         DEFAULT_WA_CALENDAR,
       ),
     ).toBeNull();
+  });
+});
+
+describe("playerPrices (Milestone 31)", () => {
+  const rate = (r: Partial<RateLike>): RateLike => ({
+    category: "green_fee",
+    courseName: null,
+    holes: 18,
+    days: "any",
+    daysOfWeek: null,
+    timeFrom: null,
+    timeTo: null,
+    player: "adult",
+    priceCents: 4000,
+    unit: "per_player",
+    validFrom: null,
+    validTo: null,
+    ...r,
+  });
+  const at = { date: "2026-12-21", time: "09:04", holes: 18, courseName: "Sample" };
+  const calendar = DEFAULT_WA_CALENDAR;
+
+  it("lists the adult fee, then concessions cheaper than it", () => {
+    const rates = [
+      rate({}),
+      rate({ player: "senior", priceCents: 3200 }),
+      rate({ player: "junior", priceCents: 4500 }),
+      rate({ player: "member_guest", priceCents: 2000 }),
+    ];
+    expect(playerPrices(rates, at, calendar)).toEqual([
+      { player: "adult", cents: 4000 },
+      { player: "senior", cents: 3200 },
+    ]);
+  });
+
+  it("is null when there's no adult fee, so the time says call the club", () => {
+    expect(playerPrices([rate({ player: "senior" })], at, calendar)).toBeNull();
+    expect(playerPrices([], at, calendar)).toBeNull();
+  });
+
+  it("describes the players on a booking", () => {
+    expect(
+      describePlayers([
+        { player: "adult", count: 2, unitCents: 4000 },
+        { player: "senior", count: 1, unitCents: 3200 },
+      ]),
+    ).toBe("2 adults, 1 senior");
+    expect(priceLinesTotal([{ player: "adult", count: 2, unitCents: 4000 }])).toBe(8000);
+  });
+
+  it("treats a held booking as taking spots only until its hold runs out", () => {
+    const now = new Date("2026-12-21T00:00:00Z");
+    expect(liveOnSheet({ status: "held", holdExpiresAt: new Date(now.getTime() + 1) }, now)).toBe(
+      true,
+    );
+    expect(liveOnSheet({ status: "held", holdExpiresAt: now }, now)).toBe(false);
+    expect(liveOnSheet({ status: "abandoned", holdExpiresAt: null }, now)).toBe(false);
+    expect(liveOnSheet({ status: "booked" }, now)).toBe(true);
+  });
+});
+
+describe("openOnlineTimes (Milestone 31)", () => {
+  const settings: TeeSheetSettings = {
+    ...DEFAULT_TEE_SHEET,
+    week: { "1": [{ tee: 1, from: "06:00", to: "07:00", holes: "either" }] },
+  };
+  // Monday 21 December 2026, 6:05 am in Perth.
+  const now = new Date("2026-12-20T22:05:00Z");
+  const booking = (time: string, players: number): TeeBookingLike => ({
+    id: time,
+    time,
+    tee: 1,
+    holes: 18,
+    players,
+    status: "booked",
+  });
+
+  it("leaves out times too soon, full times and blocked times", () => {
+    const times = openOnlineTimes(
+      settings,
+      "2026-12-21",
+      [booking("06:32", 3)],
+      [
+        {
+          id: "b",
+          date: "2026-12-21",
+          timeFrom: "06:48",
+          timeTo: "06:48",
+          tee: null,
+          kind: "maintenance",
+          note: null,
+        },
+      ],
+      { players: 2, holes: 18 },
+      now,
+    );
+    // 6:24 is the first time at least 15 minutes away; 6:32 has 1 spot; 6:48 is blocked.
+    expect(times.map((t) => [t.slot.time, t.free])).toEqual([
+      ["06:24", 4],
+      ["06:40", 4],
+      ["06:56", 4],
+    ]);
   });
 });

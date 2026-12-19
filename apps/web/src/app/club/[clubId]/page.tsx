@@ -2,13 +2,14 @@ import Link from "next/link";
 import { RATING_MIN_COUNT, addPerthDays, formatRating, perthDate, ratingCount } from "@bookon/core";
 import { courseActivity, coursesForClub, listChangeRequests, ratingSummaries } from "@bookon/db";
 import { PageTitle, Pill, panel } from "@/components/admin/ui";
+import { PasskeyNudge } from "@/components/passkey-nudge";
 import { Notice, primaryButton } from "@/components/ui";
 import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
 
 export default async function ClubOverview({ params }: { params: Promise<{ clubId: string }> }) {
   const { clubId } = await params;
-  const { club } = await requireClub(clubId, `/club/${clubId}`);
+  const { club, role, user } = await requireClub(clubId, `/club/${clubId}`);
   const db = getDb();
   const courses = await coursesForClub(db, club.id);
   const to = perthDate(new Date());
@@ -23,6 +24,7 @@ export default async function ClubOverview({ params }: { params: Promise<{ clubI
   return (
     <>
       <PageTitle title="Overview" intro="How your club is doing on BookOn." />
+      {role === "owner" && <PasskeyNudge userId={user.id} />}
       {pending.length > 0 && (
         <div className="mb-4">
           <Notice tone="info">

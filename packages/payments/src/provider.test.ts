@@ -108,6 +108,16 @@ describe("StripePayments", () => {
     expect(refund.get("refund_application_fee")).toBe("true");
   });
 
+  it("refunds part of a payment by amount, with its own key and no fee refund", async () => {
+    const { calls, stripe } = fakeStripe({ "POST /v1/refunds": fixture("refund") });
+    await stripe.refund("pi_3Qentry", { amountCents: 2500, key: "tee-refund-b1-0-2500" });
+    const { body, idempotencyKey } = calls[0]!;
+    expect(body.get("amount")).toBe("2500");
+    expect(body.get("reverse_transfer")).toBe("true");
+    expect(body.get("refund_application_fee")).toBeNull();
+    expect(idempotencyKey).toBe("tee-refund-b1-0-2500");
+  });
+
   it("doesn't release a hold that's already gone", async () => {
     const { calls, stripe } = fakeStripe({
       "GET /v1/payment_intents/pi_3Qentry": fixture("payment-intent-canceled"),

@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { SESSION_TTL_MS, userForSession, type User } from "@bookon/db";
+import { endSession, SESSION_TTL_MS, userForSession, type User } from "@bookon/db";
 import { getDb } from "./db";
 
 /** The signed-in device cookie. Holds a random token; the database keeps only its hash. */
@@ -28,4 +28,14 @@ export async function authToken(): Promise<string | null> {
 
 export async function clearAuthCookie() {
   (await cookies()).delete(AUTH_COOKIE);
+}
+
+/**
+ * After any sign-in (link, code or passkey): end the session this device had before, so signing
+ * in again doesn't leave an old one working, then keep the new one.
+ */
+export async function keepNewSession(sessionToken: string) {
+  const old = await authToken();
+  if (old && old !== sessionToken) await endSession(getDb(), old);
+  await setAuthCookie(sessionToken);
 }

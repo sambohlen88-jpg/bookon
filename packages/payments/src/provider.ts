@@ -30,10 +30,19 @@ export interface PaymentProvider {
   capture(paymentId: string): Promise<void>;
   /** Let go of a held card without charging it. */
   release(paymentId: string): Promise<void>;
-  /** Give back a charge in full: the club's share and BookOn's fee. */
-  refund(paymentId: string): Promise<void>;
+  /**
+   * Give back a charge: in full (the club's share and BookOn's fee), or part of it with
+   * `amountCents` (Milestone 31, tee bookings, which have no BookOn fee). `key` stops the same
+   * refund going through twice; each different refund on a payment needs its own.
+   */
+  refund(paymentId: string, options?: RefundOptions): Promise<void>;
   /** Check a webhook really came from the provider and read it. Throws if it didn't. */
   readWebhook(body: string, signature: string | null): WebhookEvent;
+}
+
+export interface RefundOptions {
+  amountCents?: number;
+  key?: string;
 }
 
 export interface AccountInput {
@@ -238,16 +247,19 @@ export class StripePayments implements PaymentProvider {
     await this.call("release the card", () => this.stripe.paymentIntents.cancel(paymentId));
   }
 
-  async refund(paymentId: string): Promise<void> {
+  async refund(paymentId: string, options: RefundOptions = {}): Promise<void> {
+    const part = options.amountCents !== undefined;
     await this.call("refund the payment", () =>
       this.stripe.refunds.create(
         {
           payment_intent: paymentId,
-          // Take the price back from the club, and give back BookOn's fee.
+          // Take the money back from the club's account.
           reverse_transfer: true,
-          refund_application_fee: true,
+          // A full refund also gives back BookOn's fee (event entries). Tee bookings through the
+          // club's own page have no fee and are refunded by amount.
+          ...(part ? { amount: options.amountCents } : { refund_application_fee: true }),
         },
-        { idempotencyKey: `refund-${paymentId}` },
+        { idempotencyKey: options.key ?? `refund-${paymentId}` },
       ),
     );
   }

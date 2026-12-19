@@ -3,10 +3,12 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import {
   authorFor,
+  CHECK_TTL_MS,
   clubById,
   clubRole,
   clubsForEmail,
   sessionForToken,
+  type DeviceSession,
   type Actor,
   type Author,
   type Club,
@@ -18,6 +20,11 @@ import { getDb } from "./db";
 
 /** Admins sign in again after this long, as the admin area changes live data. */
 export const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
+/**
+ * Club teams too (Milestone 31): club pages handle bookings and money, so a device signed in
+ * more than 12 hours ago signs in again (a passkey makes that one tap).
+ */
+export const CLUB_SESSION_MS = ADMIN_SESSION_MS;
 
 /**
  * The one admin: the email in BOOKON_ADMIN_EMAIL (or the older
@@ -44,7 +51,7 @@ export function isAdminEmail(email: string, env: NodeJS.ProcessEnv = process.env
   return admin !== null && admin === email.toLowerCase();
 }
 
-async function session(): Promise<{ user: User; startedAt: Date } | null> {
+async function session(): Promise<DeviceSession | null> {
   const token = (await cookies()).get(AUTH_COOKIE)?.value;
   return token ? sessionForToken(getDb(), token, new Date()) : null;
 }
@@ -118,6 +125,7 @@ export async function requireClub(
   const admin = isAdminEmail(current!.user.email);
   const role = admin ? "owner" : await clubRole(db, club!.id, current!.user.email);
   if (!role) notFound();
+  if (Date.now() - current!.startedAt.getTime() > CLUB_SESSION_MS) signIn(next, "club");
   return {
     user: current!.user,
     club: club!,
@@ -136,6 +144,7 @@ export async function clubAccess(clubId: string): Promise<{ actor: Actor; club: 
   if (!club) return null;
   const admin = isAdminEmail(current.user.email);
   if (!admin && !(await clubRole(db, club.id, current.user.email))) return null;
+  if (Date.now() - current.startedAt.getTime() > CLUB_SESSION_MS) return null;
   return { club, actor: { email: current.user.email, role: admin ? "admin" : "club" } };
 }
 
@@ -157,4 +166,19 @@ export async function currentAccess(): Promise<{
     clubs: clubs.length,
     author: Boolean(author),
   };
+}
+
+/** Whether this device proved it's them in the last 15 minutes (Milestone 31). */
+export async function recentlyChecked(): Promise<boolean> {
+  const current = await session().catch(() => null);
+  return Boolean(current && Date.now() - current.checkedAt.getTime() <= CHECK_TTL_MS);
+}
+
+/**
+ * Before refunds, cancelling paid bookings and changing booking or payment settings: off to
+ * "Confirm it's you" (a passkey or an emailed code) unless they did so in the last 15 minutes.
+ * Call it after the page's own access check.
+ */
+export async function requireRecentCheck(next: string): Promise<void> {
+  if (!(await recentlyChecked())) redirect(`/signin/check?next=${encodeURIComponent(next)}`);
 }

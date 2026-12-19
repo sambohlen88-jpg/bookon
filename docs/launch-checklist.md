@@ -4,12 +4,17 @@ Things that must be done before BookOn launches publicly (SPEC section 11: the l
 
 ## The two-part business (Milestone 29)
 
-- [ ] **Pricing for clubs:** the setup fee, any monthly fee, and BookOn's commission on bookings made through bookon.au. Ask your accountant about GST on each.
+- [ ] **Pricing for clubs:** the setup fee and any monthly fee. Decided: 5% commission on bookings made on bookon.au, no BookOn fee on bookings through the club's own website. Ask your accountant about GST on each.
 - [ ] **A pilot club** for the booking system, and when it runs alongside its current system.
 - [ ] **Booking system terms for clubs** (what BookOn provides, uptime, who owns the club's data, ending the agreement) and **booking terms for golfers** (cancellations and refunds are the club's rules), reviewed by a lawyer before the pilot.
 - [ ] Decide what happens to MiClub courses in the directory if MiClub never agrees to an integration: keep the "Check availability" links, or take them off.
 - [ ] **Privacy policy for club bookings (Milestone 30):** the tee sheet keeps golfers' names, phones and emails for the club. Add a section saying BookOn holds them for the club, before the pilot.
-- [ ] **In-app navigation in the production build (Milestone 30):** moving between some pages inside the app sometimes doesn't finish (see `docs/m30-review.md`). Check it on the hosted site and fix it before golfers book online.
+- [ ] **In-app navigation in the production build (Milestones 30 and 31):** moving between some pages inside the app sometimes didn't finish (see `docs/m30-review.md`). Milestone 31 fixed it locally by reading page data in full before the app uses it (`apps/web/src/lib/whole-page-data.ts`; 0 stuck in 46 tries, from 5 in 6). Check it on the hosted site before golfers book online. Also: a second tap while a page is still loading can leave the old page showing (Next.js; the golfer booking pages use plain links because of it).
+- [ ] **Online booking (Milestone 31) before a pilot takes real money:**
+  - booking terms for golfers on `/terms` (the club's cancellation rule, refunds through the club, what happens if a payment lands after the hold), linked under the Pay button
+  - the privacy policy covers what online booking keeps: golfers' names, emails and mobiles for the club, passkeys (a public key only, never a fingerprint or face) and signed-in devices (the browser and system name)
+  - one real Stripe test-mode run on the hosted site: a booking, a golfer cancel, a part refund and a club cancel, checking the money lands in and leaves the club's account and BookOn's account is untouched
+  - passkeys work on bookon.au; a club's own domain (club websites) will need its own
 - [ ] Coaching was removed in Milestone 29. The worker drops its tables when it next starts (migration `0023_remove_coaching`), including any coach listings on the hosted database. Nothing to do unless you want a copy first: if so, export the coach tables from Supabase before the next deploy.
 
 ## Platform access (owner asked to be reminded)

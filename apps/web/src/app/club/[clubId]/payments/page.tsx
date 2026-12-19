@@ -9,7 +9,10 @@ import { requireClub } from "@/lib/access";
 import { getDb } from "@/lib/db";
 import { paymentContext } from "@/lib/payments";
 
-/** The club's payments for event entries (Milestone 21). Only the owner can change them. */
+/**
+ * The club's payments for event entries (Milestone 21) and online tee times (Milestone 31). Only
+ * the owner can change them.
+ */
 export default async function ClubPayments({
   params,
   searchParams,
@@ -37,7 +40,7 @@ export default async function ClubPayments({
     <>
       <PageTitle
         title="Payments"
-        intro="Take entries and payments for your events on BookOn. Entry fees go straight to the club's bank account through Stripe."
+        intro="Take payments for tee times and events on BookOn. The money goes straight to the club's bank account through Stripe."
       />
       {query.problem && (
         <div className="mb-4">
@@ -54,9 +57,13 @@ export default async function ClubPayments({
               entry fees to the club, usually within two business days.
             </p>
             <p className="text-sm text-muted">
-              Golfers pay a {formatPrice(feeCents)} booking fee on top of each entry, which keeps
-              BookOn going. The club gets its full entry fees.
+              Event entries: golfers pay a {formatPrice(feeCents)} booking fee on top, which keeps
+              BookOn going, and the club gets its full entry fees. Tee times booked on your own
+              BookOn page have no BookOn fee.
             </p>
+            <a href={`/club/${club.id}/online-booking`} className="text-sm text-brand underline">
+              Online booking settings
+            </a>
             {owner && (
               <form action={openClubStripeDashboard}>
                 <input type="hidden" name="clubId" value={club.id} />

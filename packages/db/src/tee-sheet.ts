@@ -4,12 +4,13 @@
  * inside a transaction that locks the course's tee sheet, so two people at
  * the counter can't book the last spot at the same time.
  */
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte } from "drizzle-orm";
 import {
   addPerthDays,
   bookingProblem,
   checkTeeSheetSettings,
   daySlots,
+  liveOnSheet,
   normaliseAuPhone,
   perthDate,
   perthToUtc,
@@ -202,16 +203,22 @@ export async function removeTeeBlock(
 
 /* Bookings. */
 
+/**
+ * A day's bookings for the sheet: booked and cancelled groups, and golfers paying online right
+ * now (Milestone 31). Abandoned checkouts and holds that ran out are left off.
+ */
 export async function teeBookingsForDay(
   db: Database,
   courseId: string,
   date: string,
+  now = new Date(),
 ): Promise<TeeBooking[]> {
-  return db
+  const rows = await db
     .select()
     .from(teeBookings)
     .where(and(eq(teeBookings.courseId, courseId), eq(teeBookings.playDate, date)))
     .orderBy(asc(teeBookings.startTime), asc(teeBookings.createdAt));
+  return rows.filter((b) => b.status === "cancelled" || liveOnSheet(b, now));
 }
 
 export async function teeBookingById(db: Database, id: string): Promise<TeeBooking | null> {
@@ -274,11 +281,12 @@ function dateProblem(date: string, now: Date): string | null {
  * Lock the course's tee sheet and check a group fits, against the day's
  * other bookings and blocks. Must run inside a transaction.
  */
-async function lockAndCheck(
+export async function lockAndCheck(
   tx: Database,
   courseId: string,
   want: { date: string; time: string; tee: number; holes: number; players: number },
   ignoreId: string | null,
+  now: Date,
 ): Promise<string | null> {
   const [sheet] = await tx
     .select()
@@ -294,7 +302,8 @@ async function lockAndCheck(
     .select()
     .from(teeBlocks)
     .where(and(eq(teeBlocks.courseId, courseId), eq(teeBlocks.date, want.date)));
-  return bookingProblem(sheet.settings, want.date, want, bookings, blocks, ignoreId);
+  const live = bookings.filter((b) => liveOnSheet(b, now));
+  return bookingProblem(sheet.settings, want.date, want, live, blocks, ignoreId);
 }
 
 /** Staff add a group to the sheet (a phone booking or a walk-in). No money is taken. */
@@ -312,7 +321,7 @@ export async function addTeeBooking(
   const result = await db.transaction(async (tx): Promise<Result> => {
     const [course] = await tx.select().from(courses).where(eq(courses.id, input.courseId));
     if (!course || course.clubId !== input.clubId) return { problem: "That course isn't yours." };
-    const clash = await lockAndCheck(tx as unknown as Database, input.courseId, input, null);
+    const clash = await lockAndCheck(tx as unknown as Database, input.courseId, input, null, now);
     if (clash) return { problem: clash };
     const [booking] = await tx
       .insert(teeBookings)
@@ -383,6 +392,7 @@ export async function editTeeBooking(
         current.courseId,
         input,
         current.id,
+        now,
       );
       if (clash) return { problem: clash };
     }
@@ -427,7 +437,10 @@ export async function editTeeBooking(
   return result;
 }
 
-/** Cancel a booking. Only a booked group can be cancelled; the spots free up at once. */
+/**
+ * Cancel a booking nobody paid for online. Only a booked group can be cancelled; the spots free
+ * up at once. Paid online bookings go through the refund steps in @bookon/payments instead.
+ */
 export async function cancelTeeBooking(
   db: Database,
   bookingId: string,
@@ -437,7 +450,13 @@ export async function cancelTeeBooking(
   const [booking] = await db
     .update(teeBookings)
     .set({ status: "cancelled", cancelledAt: now, cancelledBy: actor.email, updatedAt: now })
-    .where(and(eq(teeBookings.id, bookingId), eq(teeBookings.status, "booked")))
+    .where(
+      and(
+        eq(teeBookings.id, bookingId),
+        eq(teeBookings.status, "booked"),
+        isNull(teeBookings.paymentId),
+      ),
+    )
     .returning();
   if (booking)
     await logChange(
@@ -549,15 +568,16 @@ export async function seedSampleTeeSheet(db: Database, now: Date): Promise<boole
     priceCents: 4000,
     ...r,
   });
-  await db
-    .insert(clubRates)
-    .values([
-      rate({ name: "18 holes midweek", days: "weekday", priceCents: 3900 }, 0),
-      rate({ name: "18 holes weekend", days: "weekend", priceCents: 4600 }, 1),
-      rate({ name: "18 holes public holiday", days: "public_holiday", priceCents: 5200 }, 2),
-      rate({ name: "Twilight midweek", days: "weekday", timeFrom: "14:30", priceCents: 2600 }, 3),
-      rate({ name: "9 holes", holes: 9, days: "any", priceCents: 2500 }, 4),
-    ]);
+  await db.insert(clubRates).values([
+    rate({ name: "18 holes midweek", days: "weekday", priceCents: 3900 }, 0),
+    rate({ name: "18 holes weekend", days: "weekend", priceCents: 4600 }, 1),
+    rate({ name: "18 holes public holiday", days: "public_holiday", priceCents: 5200 }, 2),
+    rate({ name: "Twilight midweek", days: "weekday", timeFrom: "14:30", priceCents: 2600 }, 3),
+    rate({ name: "9 holes", holes: 9, days: "any", priceCents: 2500 }, 4),
+    // Concessions, for booking online (Milestone 31).
+    rate({ name: "Seniors midweek", days: "weekday", player: "senior", priceCents: 3200 }, 5),
+    rate({ name: "Juniors", days: "any", player: "junior", priceCents: 1800 }, 6),
+  ]);
   const today = perthDate(now);
   const tomorrow = addPerthDays(today, 1);
   await addTeeBlocks(

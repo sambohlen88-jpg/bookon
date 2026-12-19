@@ -233,7 +233,20 @@ export interface TeeBookingLike {
   tee: number;
   holes: number;
   players: number;
-  status: "booked" | "cancelled";
+  /**
+   * "held" while a golfer pays online (Milestone 31): it takes its spots like a booking. Callers
+   * leave out holds that have run out (see `liveOnSheet`).
+   */
+  status: "booked" | "cancelled" | "held" | "abandoned";
+}
+
+/** Whether a booking takes spots on the sheet now: booked, or held and still within its hold. */
+export function liveOnSheet(
+  b: { status: TeeBookingLike["status"]; holdExpiresAt?: Date | null },
+  now: Date,
+): boolean {
+  if (b.status === "booked") return true;
+  return b.status === "held" && Boolean(b.holdExpiresAt && b.holdExpiresAt > now);
 }
 
 export interface SlotState<B extends TeeBookingLike> {
@@ -258,7 +271,7 @@ export function buildDaySheet<B extends TeeBookingLike>(
   bookings: B[],
   blocks: TeeBlockLike[],
 ): { slots: SlotState<B>[]; offSheet: B[] } {
-  const live = bookings.filter((b) => b.status === "booked");
+  const live = bookings.filter((b) => b.status === "booked" || b.status === "held");
   const slots = daySlots(settings, date).map((slot): SlotState<B> => ({
     slot,
     bookings: [],
@@ -355,23 +368,42 @@ const DAY_RULE_WEIGHT: Record<RateLike["days"], number> = {
   public_holiday: 4,
 };
 
+/** Who a green fee is for (Milestone 31). The club's "Member's guest" prices need a member, so they aren't offered online. */
+export type PlayerType = "adult" | "senior" | "concession" | "junior" | "student";
+
+export const PLAYER_TYPES: PlayerType[] = ["adult", "senior", "concession", "junior", "student"];
+
+export const PLAYER_TYPE_NAME: Record<PlayerType, string> = {
+  adult: "Adult",
+  senior: "Senior",
+  concession: "Concession",
+  junior: "Junior",
+  student: "Student",
+};
+
+export function isPlayerType(value: string): value is PlayerType {
+  return (PLAYER_TYPES as string[]).includes(value);
+}
+
 /**
- * The adult green fee for one player at a tee time, from the club's price
- * list, or null when no line fits. The most specific line wins: a public
- * holiday price, then weekend (or picked days), then school holidays, then
- * midweek, then any day. A line with times (twilight) beats one without, and
- * a seasonal line beats an all-year one. Ties go to the lower price.
+ * The green fee for one player at a tee time, from the club's price list, or null when no line
+ * fits. Adults match "Adult" and "Anyone" lines; a concession only matches its own lines. The
+ * most specific line wins: a public holiday price, then weekend (or picked days), then school
+ * holidays, then midweek, then any day. A line with times (twilight) beats one without, and a
+ * seasonal line beats an all-year one. Ties go to the lower price.
  */
 export function greenFeeCents(
   rates: RateLike[],
   at: { date: string; time: string; holes: number; courseName: string },
   calendar: WaCalendar,
+  player: PlayerType = "adult",
 ): number | null {
   const day = dayKind(at.date, calendar);
   const weekday = isoWeekday(at.date);
   const fits = (r: RateLike) => {
     if (r.category !== "green_fee" || r.unit !== "per_player") return false;
-    if (r.player !== "adult" && r.player !== "any") return false;
+    if (player === "adult" ? r.player !== "adult" && r.player !== "any" : r.player !== player)
+      return false;
     if (r.courseName && r.courseName !== at.courseName) return false;
     if (r.holes !== null && r.holes !== at.holes) return false;
     if (r.validFrom && at.date < r.validFrom) return false;
@@ -402,4 +434,44 @@ export function greenFeeCents(
     .filter(fits)
     .sort((a, b) => weight(b) - weight(a) || a.priceCents - b.priceCents)[0];
   return best?.priceCents ?? null;
+}
+
+/**
+ * What each kind of player pays at a tee time (Milestone 31): the adult fee first, then each
+ * concession the club prices below it. Null when there's no adult fee, as golfers can't book
+ * that time online ("Call the club to book").
+ */
+export function playerPrices(
+  rates: RateLike[],
+  at: { date: string; time: string; holes: number; courseName: string },
+  calendar: WaCalendar,
+): { player: PlayerType; cents: number }[] | null {
+  const adult = greenFeeCents(rates, at, calendar, "adult");
+  if (adult === null) return null;
+  const prices: { player: PlayerType; cents: number }[] = [{ player: "adult", cents: adult }];
+  for (const player of PLAYER_TYPES.slice(1)) {
+    const cents = greenFeeCents(rates, at, calendar, player);
+    // A concession dearer than the adult fee (say, twilight) isn't worth offering.
+    if (cents !== null && cents < adult) prices.push({ player, cents });
+  }
+  return prices;
+}
+
+/** One kind of player on a booking: "2 × Adult at $45". */
+export interface PriceLine {
+  player: PlayerType;
+  count: number;
+  unitCents: number;
+}
+
+export function priceLinesTotal(lines: PriceLine[]): number {
+  return lines.reduce((n, l) => n + l.count * l.unitCents, 0);
+}
+
+/** "2 adults, 1 senior". */
+export function describePlayers(lines: PriceLine[]): string {
+  return lines
+    .filter((l) => l.count > 0)
+    .map((l) => `${l.count} ${PLAYER_TYPE_NAME[l.player].toLowerCase()}${l.count === 1 ? "" : "s"}`)
+    .join(", ");
 }

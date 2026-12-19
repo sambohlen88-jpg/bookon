@@ -19,7 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { BlockKind, TeeSheetSettings, WeatherHour } from "@bookon/core";
+import type { BlockKind, PriceLine, TeeSheetSettings, WeatherHour } from "@bookon/core";
 import type { SearchParams } from "./search";
 import type { SharedCourse } from "./shares";
 
@@ -70,6 +70,12 @@ export const clubs = pgTable("clubs", {
   paymentsReady: boolean("payments_ready").notNull().default(false),
   /** The club owner's agreement to the event payment terms: { by, at, version, text }. */
   eventTerms: jsonb("event_terms").$type<Record<string, unknown>>(),
+  /** Golfers can book and pay for tee times on the club's own BookOn page (Milestone 31). */
+  onlineBooking: boolean("online_booking").notNull().default(false),
+  /** Golfers can cancel for a full refund until this many hours before their time. */
+  freeCancelHours: smallint("free_cancel_hours").notNull().default(24),
+  /** Email the club about each online booking and cancellation. */
+  emailOnlineBookings: boolean("email_online_bookings").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -287,6 +293,10 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   createdAt: createdAt(),
   lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+  /** Milestone 31: filled in on bookings. Both optional. */
+  name: text("name"),
+  /** Australian phone as "+61412345678" (normaliseAuPhone). */
+  phone: text("phone"),
 });
 
 /** One-use sign-in links. Only a hash of the token is stored. */
@@ -303,6 +313,16 @@ export const signInTokens = pgTable(
     next: text("next"),
     /** They ticked "Send me BookOn news" (Milestone 27), recorded once the link is used. */
     newsletter: boolean("newsletter").notNull().default(false),
+    /**
+     * Milestone 31: the 6-digit code sent with the link, hashed with the email. Either one signs
+     * in. A "check" code only confirms it's still them on a device that's already signed in.
+     */
+    codeHash: text("code_hash"),
+    purpose: text("purpose", { enum: ["sign-in", "check"] })
+      .notNull()
+      .default("sign-in"),
+    /** Wrong codes tried. The code stops working after a few. */
+    attempts: smallint("attempts").notNull().default(0),
   },
   (t) => [index("sign_in_tokens_email_created_idx").on(t.email, t.createdAt)],
 );
@@ -314,6 +334,48 @@ export const userSessions = pgTable("user_sessions", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   tokenHash: text("token_hash").notNull().unique(),
+  createdAt: createdAt(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  /** Milestone 31: "iPhone · Safari", shown on the account page's device list. */
+  device: text("device"),
+  /** How they signed in: an emailed link, a code or a passkey. */
+  method: text("method", { enum: ["link", "code", "passkey"] }),
+  /**
+   * When they last proved it was them (signing in, a passkey or a fresh code). Refunds and
+   * payment settings ask again if this is more than a few minutes old.
+   */
+  checkedAt: timestamp("checked_at", { withTimezone: true }),
+});
+
+/** Milestone 31: passkeys (WebAuthn). Only the public key is stored; the private key never leaves the device. */
+export const passkeys = pgTable(
+  "passkeys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The credential ID, base64url. */
+    credentialId: text("credential_id").notNull().unique(),
+    /** COSE public key, base64url. */
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull().default(0),
+    transports: text("transports").array(),
+    /** "iPhone", "1Password" etc. The golfer can rename it. */
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (t) => [index("passkeys_user_idx").on(t.userId)],
+);
+
+/** A passkey challenge waiting for the device's answer. One use, a few minutes. */
+export const passkeyChallenges = pgTable("passkey_challenges", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  challenge: text("challenge").notNull(),
+  /** Adding a passkey or a re-check: the account it's for. Signing in: unknown until answered. */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  purpose: text("purpose", { enum: ["add", "sign-in", "check"] }).notNull(),
   createdAt: createdAt(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
@@ -1174,7 +1236,16 @@ export const teeBlocks = pgTable(
   (t) => [index("tee_blocks_course_date_idx").on(t.courseId, t.date)],
 );
 
-export const teeBookingStatusEnum = pgEnum("tee_booking_status", ["booked", "cancelled"]);
+/**
+ * "held" keeps a golfer's spots while they pay online (Milestone 31), then becomes "booked" once
+ * paid, or "abandoned" if they leave or the hold runs out.
+ */
+export const teeBookingStatusEnum = pgEnum("tee_booking_status", [
+  "booked",
+  "cancelled",
+  "held",
+  "abandoned",
+]);
 /** Who made the booking: club staff now; golfers online from Milestone 31. */
 export const teeBookingSourceEnum = pgEnum("tee_booking_source", ["staff", "online"]);
 
@@ -1212,10 +1283,57 @@ export const teeBookings = pgTable(
     createdBy: text("created_by").notNull(),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /* Paying online (Milestone 31). */
+    /** The golfer's link to see and cancel their booking. Online bookings only. */
+    manageToken: text("manage_token").unique(),
+    /** The golfer's account, if they were signed in. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    /** Spots are held until then while the golfer pays. */
+    holdExpiresAt: timestamp("hold_expires_at", { withTimezone: true }),
+    /** Each kind of player and their green fee (PriceLine[]). */
+    priceLines: jsonb("price_lines").$type<PriceLine[]>(),
+    provider: text("provider", { enum: ["stripe", "practice"] }),
+    checkoutId: text("checkout_id").unique(),
+    paymentId: text("payment_id"),
+    /** What the golfer paid online, and how much has been given back. */
+    paidCents: integer("paid_cents").notNull().default(0),
+    refundCents: integer("refund_cents").notNull().default(0),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    /** A full refund if they cancel before this; after it, it's the club's call. */
+    freeCancelUntil: timestamp("free_cancel_until", { withTimezone: true }),
+    /** Staff ticked "Paid at the counter" (a phone booking or walk-in). No money moves in BookOn. */
+    counterPaidAt: timestamp("counter_paid_at", { withTimezone: true }),
+    counterPaidBy: text("counter_paid_by"),
   },
   (t) => [
     index("tee_bookings_course_date_idx").on(t.courseId, t.playDate),
+    index("tee_bookings_club_paid_idx").on(t.clubId, t.paidAt),
+    index("tee_bookings_user_idx").on(t.userId),
+    check("tee_bookings_refund_check", sql`${t.refundCents} between 0 and ${t.paidCents}`),
     check("tee_bookings_players_check", sql`${t.players} between 1 and 5`),
     check("tee_bookings_holes_check", sql`${t.holes} in (9, 18)`),
+  ],
+);
+
+/** Money given back on an online tee booking (Milestone 31): in full or part, with why. */
+export const teeRefunds = pgTable(
+  "tee_refunds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => teeBookings.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    amountCents: integer("amount_cents").notNull(),
+    reason: text("reason").notNull(),
+    /** The golfer ("golfer"), or the staff member's email. */
+    by: text("by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("tee_refunds_club_created_idx").on(t.clubId, t.createdAt),
+    check("tee_refunds_amount_check", sql`${t.amountCents} > 0`),
   ],
 );

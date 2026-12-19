@@ -1,15 +1,30 @@
 import { notFound } from "next/navigation";
-import { formatAuPhone, formatPerthDay, formatPerthTime, perthDate, teeName } from "@bookon/core";
-import { teeBookingById, teeSheetCourses } from "@bookon/db";
+import {
+  PLAYER_TYPE_NAME,
+  formatAuPhone,
+  formatPerthDay,
+  formatPerthTime,
+  formatPrice,
+  perthDate,
+  teeName,
+} from "@bookon/core";
+import { refundableCents, teeBookingById, teeRefundsFor, teeSheetCourses } from "@bookon/db";
 import { PageTitle, Pill, panel } from "@/components/admin/ui";
 import { Checkbox, Field, fieldLabel } from "@/components/form";
 import { ActionForm } from "@/components/tee-sheet/action-form";
 import { BookingFields } from "@/components/tee-sheet/booking-fields";
 import { Notice, primaryButton, secondaryButton, textInput } from "@/components/ui";
-import { requireClub } from "@/lib/access";
+import { recentlyChecked, requireClub } from "@/lib/access";
 import { clubSheetHref } from "@/lib/club-sheet";
 import { getDb } from "@/lib/db";
 import { cancelStaffBooking, checkInBooking, saveStaffBooking, undoCheckIn } from "../../actions";
+import {
+  cancelAndRefund,
+  cancelNoRefund,
+  markCounterPaid,
+  refundPart,
+  undoCounterPaid,
+} from "../../money-actions";
 
 /** One booking: check the group in, change or move it, or cancel it. */
 export default async function TeeBookingPage({
@@ -20,7 +35,7 @@ export default async function TeeBookingPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { clubId, bookingId } = await params;
-  const { saved } = await searchParams;
+  const { saved, refunded } = await searchParams;
   const { club } = await requireClub(clubId, `/club/${clubId}/tee-sheet/bookings/${bookingId}`);
   const db = getDb();
   const booking = await teeBookingById(db, bookingId);
@@ -29,6 +44,16 @@ export default async function TeeBookingPage({
   const settings = course?.sheet?.settings;
   const twoTees = Object.values(settings?.week ?? {}).some((day) => day.some((s) => s.tee === 10));
   const open = booking.status === "booked";
+  // Paid online (Milestone 31).
+  const paidOnline = Boolean(booking.paymentId) && booking.paidCents > 0;
+  const refunds = paidOnline ? await teeRefundsFor(db, booking.id) : [];
+  const refundable = refundableCents(booking);
+  const checked = paidOnline ? await recentlyChecked() : true;
+  const checkNote = !checked && (
+    <p className="text-sm text-muted">
+      For safety, we&apos;ll ask you to confirm it&apos;s you before money moves.
+    </p>
+  );
   const past = booking.playDate < perthDate(new Date());
   const back = clubSheetHref(club.id, booking.courseId, booking.playDate, {}, booking);
   const hidden = (
@@ -63,6 +88,23 @@ export default async function TeeBookingPage({
       </a>,
     ]);
   if (booking.notes) rows.push(["Notes", booking.notes]);
+  if (booking.priceLines?.length)
+    rows.push([
+      "Green fees",
+      booking.priceLines
+        .map((l) => `${l.count} × ${PLAYER_TYPE_NAME[l.player]} ${formatPrice(l.unitCents)}`)
+        .join(", "),
+    ]);
+  if (paidOnline)
+    rows.push([
+      "Paid",
+      `${formatPrice(booking.paidCents)} online${booking.paidAt ? `, ${formatPerthDay(perthDate(booking.paidAt))}` : ""}${booking.refundCents > 0 ? ` · ${formatPrice(booking.refundCents)} refunded` : ""}`,
+    ]);
+  else if (booking.counterPaidAt)
+    rows.push([
+      "Paid",
+      `At the counter, ticked by ${booking.counterPaidBy} at ${formatPerthTime(booking.counterPaidAt)}`,
+    ]);
   rows.push([
     "Added",
     `${booking.source === "staff" ? `By ${booking.createdBy}` : "Online"}, ${formatPerthDay(perthDate(booking.createdAt))} at ${formatPerthTime(booking.createdAt)}`,
@@ -84,7 +126,25 @@ export default async function TeeBookingPage({
           <Notice tone="info">Booking saved.</Notice>
         </div>
       )}
-      {!open && (
+      {refunded && (
+        <div className="mb-4">
+          <Notice tone="info">Refunded. We&apos;ve emailed the golfer.</Notice>
+        </div>
+      )}
+      {booking.status === "held" && (
+        <div className="mb-4">
+          <Notice tone="info">
+            A golfer is paying for this online now. The spots are held until{" "}
+            {booking.holdExpiresAt ? formatPerthTime(booking.holdExpiresAt) : "they finish"}.
+          </Notice>
+        </div>
+      )}
+      {booking.status === "abandoned" && (
+        <div className="mb-4">
+          <Notice tone="info">Not paid for, so it isn&apos;t on the sheet.</Notice>
+        </div>
+      )}
+      {booking.status === "cancelled" && (
         <div className="mb-4">
           <Notice tone="warning">
             Cancelled
@@ -125,9 +185,75 @@ export default async function TeeBookingPage({
                 </button>
               </form>
             )}
+            {!paidOnline && (
+              <form action={booking.counterPaidAt ? undoCounterPaid : markCounterPaid}>
+                {hidden}
+                <button
+                  type="submit"
+                  className={secondaryButton}
+                  aria-pressed={Boolean(booking.counterPaidAt)}
+                >
+                  {booking.counterPaidAt ? "✓ Paid at the counter" : "Paid at the counter"}
+                </button>
+              </form>
+            )}
           </div>
         )}
       </section>
+
+      {paidOnline && (
+        <section className={`${panel} mb-6 max-w-lg`}>
+          <h2 className="mb-1 text-lg font-semibold">Payment</h2>
+          <p className="text-sm text-muted">
+            Paid online to the club&apos;s Stripe account. {formatPrice(refundable)} can still be
+            refunded.
+          </p>
+          {refunds.length > 0 && (
+            <ul className="mt-3 flex flex-col gap-1 text-sm">
+              {refunds.map((r) => (
+                <li key={r.id}>
+                  {formatPrice(r.amountCents)} refunded {formatPerthDay(perthDate(r.createdAt))} by{" "}
+                  {r.by === "golfer" ? "the golfer" : r.by === "bookon" ? "BookOn" : r.by}:{" "}
+                  {r.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+          {refundable > 0 && booking.status !== "abandoned" && (
+            <ActionForm
+              action={refundPart}
+              className="mt-4 flex flex-col gap-3 border-t border-border pt-4"
+            >
+              {hidden}
+              <h3 className="font-semibold">Refund part of it</h3>
+              <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3">
+                <Field
+                  label="Amount ($)"
+                  name="amount"
+                  id="refund-amount"
+                  inputMode="decimal"
+                  required
+                  placeholder="15.00"
+                />
+                <Field
+                  label="Why"
+                  name="reason"
+                  id="refund-reason"
+                  required
+                  maxLength={300}
+                  placeholder="Back nine closed"
+                />
+              </div>
+              {checkNote}
+              <div>
+                <button type="submit" className={secondaryButton}>
+                  Refund
+                </button>
+              </div>
+            </ActionForm>
+          )}
+        </section>
+      )}
 
       {open && !past && (
         <>
@@ -186,21 +312,64 @@ export default async function TeeBookingPage({
             </ActionForm>
           </section>
 
-          <section className={`${panel} max-w-lg`}>
-            <h2 className="mb-1 text-lg font-semibold">Cancel this booking</h2>
-            <p className="mb-3 text-sm text-muted">The spots free up straight away.</p>
-            <ActionForm action={cancelStaffBooking} className="flex flex-col gap-3">
-              {hidden}
-              <Checkbox name="confirm">
-                Yes, cancel {booking.name}&apos;s booking for {booking.players}
-              </Checkbox>
+          {paidOnline ? (
+            <section className={`${panel} flex max-w-lg flex-col gap-4`}>
               <div>
-                <button type="submit" className={secondaryButton}>
-                  Cancel booking
-                </button>
+                <h2 className="mb-1 text-lg font-semibold">Cancel this booking</h2>
+                <p className="text-sm text-muted">
+                  The spots free up straight away and we email the golfer.
+                  {booking.freeCancelUntil && booking.freeCancelUntil > new Date()
+                    ? ` They can still cancel for a full refund themselves until ${formatPerthDay(perthDate(booking.freeCancelUntil))}, ${formatPerthTime(booking.freeCancelUntil)}.`
+                    : ""}
+                </p>
               </div>
-            </ActionForm>
-          </section>
+              <ActionForm action={cancelAndRefund} className="flex flex-col gap-3">
+                {hidden}
+                <Field
+                  label="Why (the golfer sees this)"
+                  name="reason"
+                  id="cancel-reason"
+                  maxLength={300}
+                  placeholder="Course closed for rain"
+                />
+                <Checkbox name="confirm">Yes, cancel and refund {formatPrice(refundable)}</Checkbox>
+                <div>
+                  <button type="submit" className={secondaryButton}>
+                    Cancel and refund {formatPrice(refundable)}
+                  </button>
+                </div>
+              </ActionForm>
+              <ActionForm
+                action={cancelNoRefund}
+                className="flex flex-col gap-3 border-t border-border pt-4"
+              >
+                {hidden}
+                <Checkbox name="confirm">Yes, cancel and keep the payment</Checkbox>
+                <div>
+                  <button type="submit" className={secondaryButton}>
+                    Cancel, no refund
+                  </button>
+                </div>
+              </ActionForm>
+              {checkNote}
+            </section>
+          ) : (
+            <section className={`${panel} max-w-lg`}>
+              <h2 className="mb-1 text-lg font-semibold">Cancel this booking</h2>
+              <p className="mb-3 text-sm text-muted">The spots free up straight away.</p>
+              <ActionForm action={cancelStaffBooking} className="flex flex-col gap-3">
+                {hidden}
+                <Checkbox name="confirm">
+                  Yes, cancel {booking.name}&apos;s booking for {booking.players}
+                </Checkbox>
+                <div>
+                  <button type="submit" className={secondaryButton}>
+                    Cancel booking
+                  </button>
+                </div>
+              </ActionForm>
+            </section>
+          )}
         </>
       )}
     </>

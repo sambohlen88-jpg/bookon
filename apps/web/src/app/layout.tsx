@@ -7,6 +7,7 @@ import { PendingForms } from "@/components/pending-forms";
 import { PhoneTabs } from "@/components/phone-tabs";
 import { ServiceWorker } from "@/components/service-worker";
 import { SiteFooter } from "@/components/site-footer";
+import { wholePageDataScript } from "@/lib/whole-page-data";
 import "./globals.css";
 
 // Inter (Milestone 27), stored with the site so pages don't wait on Google. One variable file
@@ -45,6 +46,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en-AU" className={inter.variable}>
+      <head>
+        {/* Must run before the app starts: see whole-page-data.ts. */}
+        <script dangerouslySetInnerHTML={{ __html: wholePageDataScript }} />
+      </head>
       {/* Phones: room at the bottom for the menu bar and the iPhone home bar. */}
       <body className="phone-tabs-space font-sans antialiased">
         {children}

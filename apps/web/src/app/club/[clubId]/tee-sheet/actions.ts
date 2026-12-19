@@ -95,6 +95,9 @@ export async function saveStaffBooking(_: FormProblem, form: FormData): Promise<
 export async function cancelStaffBooking(_: FormProblem, form: FormData): Promise<FormProblem> {
   const { club, booking, actor } = await teamBooking(form);
   if (form.get("confirm") !== "1") return { problem: "Tick the box to confirm." };
+  // Paid online (Milestone 31): cancel with or without a refund instead (money-actions.ts).
+  if (booking.paymentId)
+    return { problem: "This was paid online. Use one of the cancel options below." };
   const cancelled = await cancelTeeBooking(getDb(), booking.id, actor);
   if (!cancelled) return { problem: "That booking was already cancelled." };
   return {

@@ -7,7 +7,7 @@
  *   record --course <slug> [--days <n>]       one pass, saving raw pages to recordings/
  *   alerts                                    email alert matches from data already stored
  *   weather                                   refresh course forecasts from MET Norway
- *   bookings                                  tidy club event and match play entries (checkouts, reminders, refunds)
+ *   bookings                                  tidy club event and match play entries and online tee bookings
  *   analytics                                 delete old page views; Monday's summary email to the admin
  *   newsletter                                copy newsletter sign-ups and unsubscribes to Mailchimp
  *
@@ -27,6 +27,7 @@ import {
   seedSampleArticles,
   type Database,
   type PollableCourse,
+  tidySignIns,
 } from "@bookon/db";
 import {
   WebPushSender,
@@ -35,7 +36,7 @@ import {
   siteUrl,
   vapidKeys,
 } from "@bookon/email";
-import { paymentProvider, tidyEvents, tidyMatchplay } from "@bookon/payments";
+import { paymentProvider, tidyEvents, tidyMatchplay, tidyTeeBookings } from "@bookon/payments";
 import { sendAlertNotifications } from "./alerts";
 import { syncNewsletter } from "./newsletter";
 import { analyticsUpkeep } from "./analytics";
@@ -169,8 +170,11 @@ async function bookingsOnce() {
       console.log(
         `[matchplay] ${mp.decided} results stood, ${mp.reminders} reminders, ${mp.overdue} overdue, ${mp.closed} checkouts closed, ${mp.refunded} refunded`,
       );
+    // Online tee bookings (Milestone 31): let go of spots held for golfers who didn't pay.
+    const tee = await tidyTeeBookings(ctx);
+    if (tee.released) console.log(`[tee] ${tee.released} unpaid holds let go`);
   } catch (error) {
-    console.error("[bookings] could not tidy event and match play entries", error);
+    console.error("[bookings] could not tidy event, match play and tee bookings", error);
   }
 }
 
@@ -193,6 +197,13 @@ async function analyticsOnce() {
       );
   } catch (error) {
     console.error("[analytics] could not tidy analytics", error);
+  }
+  // Expired sign-in emails, passkey prompts and devices (Milestone 31).
+  try {
+    const tidied = await tidySignIns(handle.db, new Date());
+    if (tidied) console.log(`[accounts] ${tidied} expired sign-ins tidied`);
+  } catch (error) {
+    console.error("[accounts] could not tidy expired sign-ins", error);
   }
 }
 

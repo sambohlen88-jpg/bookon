@@ -342,9 +342,18 @@ function Group({
         {b.players} {b.players === 1 ? "player" : "players"} · {b.holes} holes
         {b.otherNames ? ` · with ${b.otherNames}` : ""}
       </span>
+      {/* Paying online (Milestone 31). */}
+      {b.status === "held" && <Pill tone="warn">Being paid for online</Pill>}
+      {b.status === "booked" && b.paidCents > 0 && (
+        <Pill tone="good">
+          Paid online {formatPrice(b.paidCents)}
+          {b.refundCents > 0 && `, ${formatPrice(b.refundCents)} refunded`}
+        </Pill>
+      )}
+      {b.status === "booked" && b.counterPaidAt && <Pill tone="good">Paid at the counter</Pill>}
       {b.checkedInAt && <Pill tone="good">Here</Pill>}
       {b.notes && <span className="hidden text-sm print:inline">({b.notes})</span>}
-      {checkIn && (
+      {checkIn && b.status === "booked" && (
         <ReloadForm
           action={b.checkedInAt ? undoCheckIn : checkInBooking}
           goTo={back}

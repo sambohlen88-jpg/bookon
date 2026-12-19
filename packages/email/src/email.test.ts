@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AlertMatch, SearchParams } from "@bookon/db";
 import { PostmarkMailer, createMailer, OutboxMailer, tagEmailLinks } from "./mailer";
-import { alertEmail, describeSearch, searchUrlFor, signInEmail } from "./templates";
+import { alertEmail, checkCodeEmail, describeSearch, searchUrlFor, signInEmail } from "./templates";
 
 const filters: SearchParams = {
   dateFrom: "2026-10-18",
@@ -38,11 +38,25 @@ describe("describeSearch", () => {
 });
 
 describe("signInEmail", () => {
-  it("contains the link and says it expires", () => {
-    const email = signInEmail("sam@example.com", "https://bookon.au/auth/callback?token=abc");
+  it("contains the link and the code, and says they expire", () => {
+    const email = signInEmail(
+      "sam@example.com",
+      "https://bookon.au/auth/callback?token=abc",
+      "042917",
+    );
     expect(email.text).toContain("https://bookon.au/auth/callback?token=abc");
     expect(email.html).toContain("token=abc");
+    expect(email.subject).toBe("042 917 is your BookOn sign-in code");
+    expect(email.html).toContain("042 917");
     expect(email.text).toContain("15 minutes");
+  });
+});
+
+describe("checkCodeEmail", () => {
+  it("has the code and no link", () => {
+    const email = checkCodeEmail("sam@example.com", "123456");
+    expect(email.text).toContain("123 456");
+    expect(email.html).not.toContain("<a ");
   });
 });
 

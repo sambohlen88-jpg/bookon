@@ -29,23 +29,54 @@ export function button(href: string, label: string): string {
   return `<a href="${escape(href)}" style="display:inline-block;background:#1f6f43;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:8px">${escape(label)}</a>`;
 }
 
-export function signInEmail(to: string, link: string): EmailMessage {
+/** "123 456", easier to read and type. */
+function spacedCode(code: string): string {
+  return `${code.slice(0, 3)} ${code.slice(3)}`;
+}
+
+/** The sign-in email: a link, and a 6-digit code for when the link opens in another browser (Milestone 31). */
+export function signInEmail(to: string, link: string, code: string): EmailMessage {
+  const note =
+    "The link and code work once and expire in 15 minutes. If you didn't ask for them, you can ignore this email.";
   return {
     to,
-    subject: "Your BookOn sign-in link",
+    subject: `${spacedCode(code)} is your BookOn sign-in code`,
     text: [
       "Here's your link to sign in to BookOn:",
       "",
       link,
       "",
-      "It works once and expires in 15 minutes. If you didn't ask for it, you can ignore this email.",
+      `Or type this code on the sign-in page: ${spacedCode(code)}`,
+      "",
+      note,
       "",
       SENDER,
     ].join("\n"),
     html: layout(
       `<p style="margin:0 0 16px">Here's your link to sign in to BookOn.</p>
 <p style="margin:0 0 16px">${button(link, "Sign in to BookOn")}</p>
-<p style="margin:0;font-size:14px;color:#5b6b62">It works once and expires in 15 minutes. If you didn't ask for it, you can ignore this email.</p>`,
+<p style="margin:0 0 4px">Or type this code on the sign-in page:</p>
+<p style="margin:0 0 16px;font-size:28px;font-weight:700;letter-spacing:4px">${spacedCode(code)}</p>
+<p style="margin:0;font-size:14px;color:#5b6b62">${escape(note)}</p>`,
+      escape(SENDER),
+    ),
+  };
+}
+
+/** A code to confirm it's them before a refund or a payment setting (Milestone 31). */
+export function checkCodeEmail(to: string, code: string): EmailMessage {
+  const note =
+    "It works once and expires in 15 minutes. If you didn't ask for it, someone may be using your BookOn account: sign out everywhere from your account page.";
+  return {
+    to,
+    subject: `${spacedCode(code)} is your BookOn confirmation code`,
+    text: [`Type this code to confirm it's you: ${spacedCode(code)}`, "", note, "", SENDER].join(
+      "\n",
+    ),
+    html: layout(
+      `<p style="margin:0 0 4px">Type this code to confirm it's you:</p>
+<p style="margin:0 0 16px;font-size:28px;font-weight:700;letter-spacing:4px">${spacedCode(code)}</p>
+<p style="margin:0;font-size:14px;color:#5b6b62">${escape(note)}</p>`,
       escape(SENDER),
     ),
   };

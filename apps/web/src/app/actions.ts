@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { validStars } from "@bookon/core";
@@ -11,6 +11,7 @@ import {
   createAlert,
   createSignInToken,
   deleteUser,
+  deviceLabel,
   endSession,
   listAlerts,
   listPushSubscriptions,
@@ -26,7 +27,7 @@ import {
   unsubscribeNewsletter,
 } from "@bookon/db";
 import { createMailer, signInEmail } from "@bookon/email";
-import { authToken, clearAuthCookie, currentUser, setAuthCookie } from "@/lib/auth";
+import { authToken, clearAuthCookie, currentUser, keepNewSession } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { siteOrigin } from "@/lib/site";
 import { parseSearchForm, toSearchParams } from "@/lib/search-form";
@@ -49,18 +50,22 @@ export async function requestSignIn(formData: FormData) {
     formData.get("newsletter") === "yes",
   );
   if ("error" in result) back("limit");
-  const { token } = result as { token: string };
+  const { token, code } = result as { token: string; code: string };
   const link = `${await siteOrigin()}/auth/callback?token=${encodeURIComponent(token)}`;
-  await createMailer(db).send(signInEmail(email!, link));
-  redirect(`/signin?sent=${encodeURIComponent(email!)}`);
+  await createMailer(db).send(signInEmail(email!, link, code));
+  // The page asks for the code next (Milestone 31), so it keeps where they were going.
+  redirect(
+    `/signin?sent=${encodeURIComponent(email!)}${next ? `&next=${encodeURIComponent(next)}` : ""}`,
+  );
 }
 
 export async function completeSignIn(formData: FormData) {
   const token = String(formData.get("token") ?? "");
   const sessionId = validSessionId((await cookies()).get(SESSION_COOKIE)?.value);
-  const result = await consumeSignInToken(getDb(), token, sessionId, new Date());
+  const device = deviceLabel((await headers()).get("user-agent"));
+  const result = await consumeSignInToken(getDb(), token, sessionId, new Date(), device);
   if (!result) redirect("/signin?error=expired");
-  await setAuthCookie(result!.sessionToken);
+  await keepNewSession(result!.sessionToken);
   redirect(result!.next ?? "/account");
 }
 

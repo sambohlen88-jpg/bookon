@@ -32,6 +32,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               { href: "/admin/photos", label: "Photos", badge: counts.photos },
               { href: "/admin/courses", label: "Courses" },
               { href: "/admin/clubs", label: "Clubs", badge: counts.changeRequests },
+              { href: "/admin/bookings", label: "Online bookings" },
               { href: "/admin/events", label: "Events" },
               { href: "/admin/matchplay", label: "Match play" },
               { href: "/admin/ratings", label: "Ratings" },

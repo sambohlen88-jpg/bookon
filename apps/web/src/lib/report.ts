@@ -1,6 +1,6 @@
 import { addPerthDays, perthDate } from "@bookon/core";
 import { WEEKDAYS } from "@bookon/core";
-import { DAY_PARTS, type CourseActivity, type UnbookedRow } from "@bookon/db";
+import { DAY_PARTS, type CourseActivity, type TeeBooking, type UnbookedRow } from "@bookon/db";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -87,4 +87,48 @@ export function csvResponse(csv: string, filename: string): Response {
       "Cache-Control": "private, no-store",
     },
   });
+}
+
+/** "12.50": dollars for spreadsheets. */
+function dollars(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+/** Online tee bookings paid between two dates, one row each (Milestone 31). */
+export function onlineBookingsCsv(rows: (TeeBooking & { courseName: string })[]): string {
+  const header = [
+    "Paid (Perth)",
+    "Play date",
+    "Time",
+    "Course",
+    "Name",
+    "Email",
+    "Phone",
+    "Players",
+    "Holes",
+    "Paid ($)",
+    "Refunded ($)",
+    "Status",
+    "Payment",
+  ];
+  const lines = rows.map((r) =>
+    [
+      r.paidAt ? `${perthDate(r.paidAt)}` : "",
+      r.playDate,
+      r.time,
+      r.courseName,
+      r.name,
+      r.email ?? "",
+      r.phone ?? "",
+      r.players,
+      r.holes,
+      dollars(r.paidCents),
+      dollars(r.refundCents),
+      r.status === "abandoned" ? "refunded (late payment)" : r.status,
+      r.paymentId ?? "",
+    ]
+      .map(csvCell)
+      .join(","),
+  );
+  return [header.join(","), ...lines].join("\r\n") + "\r\n";
 }

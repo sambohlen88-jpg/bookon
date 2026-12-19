@@ -9,6 +9,7 @@ export * from "./payments";
 export * from "./phone";
 export * from "./platforms";
 export * from "./tee-sheet";
+export * from "./online-booking";
 export * from "./ics";
 export * from "./wa-calendar";
 export * from "./ratings";

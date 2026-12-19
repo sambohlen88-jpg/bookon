@@ -176,6 +176,20 @@
       "when": 1797605121972,
       "tag": "0024_tee_sheet",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797639846066,
+      "tag": "0025_sign_in_codes_and_passkeys",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797640426612,
+      "tag": "0026_online_tee_bookings",
+      "breakpoints": true
     }
   ]
 }

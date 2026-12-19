@@ -1,7 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { formatPerthDay, formatPerthTime, formatPrice, perthDate } from "@bookon/core";
-import { compById, entryById, entryTotalCents, eventById, mpEntryById } from "@bookon/db";
+import {
+  compById,
+  entryById,
+  entryTotalCents,
+  eventById,
+  mpEntryById,
+  teeBookingById,
+  teeBookingTotal,
+} from "@bookon/db";
 import { practicePay, practiceLeave } from "@/app/dev/practice-pay/[id]/actions";
 import { SiteHeader } from "@/components/site-header";
 import { Notice, primaryButton, secondaryButton } from "@/components/ui";
@@ -47,8 +55,12 @@ export default async function PracticePayPage({ params }: { params: Promise<{ id
           <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1 text-sm tabular-nums">
             <dt>{checkout.item}</dt>
             <dd>{formatPrice(checkout.itemCents)}</dd>
-            <dt>BookOn booking fee</dt>
-            <dd>{formatPrice(checkout.feeCents)}</dd>
+            {checkout.feeCents > 0 && (
+              <>
+                <dt>BookOn booking fee</dt>
+                <dd>{formatPrice(checkout.feeCents)}</dd>
+              </>
+            )}
             <dt className="font-semibold">Total</dt>
             <dd className="font-semibold">{formatPrice(checkout.totalCents)}</dd>
           </dl>
@@ -78,7 +90,7 @@ export default async function PracticePayPage({ params }: { params: Promise<{ id
   );
 }
 
-/** An event or match play entry at checkout, as the practice page shows it. */
+/** An event or match play entry, or a tee booking, at checkout, as the practice page shows it. */
 async function practiceCheckout(
   db: ReturnType<typeof getDb>,
   id: string,
@@ -105,6 +117,21 @@ async function practiceCheckout(
       totalCents: entryTotalCents(entry),
       status: entry.status,
       expiresAt: entry.checkoutExpiresAt,
+    };
+  }
+  // A tee time on a club's own page (Milestone 31): green fees only, no BookOn fee.
+  const tee = await teeBookingById(db, id);
+  if (tee?.source === "online") {
+    const total = teeBookingTotal(tee);
+    return {
+      title: "Tee time",
+      startTime: tee.startTime,
+      item: `Green fees, ${tee.players} ${tee.players === 1 ? "player" : "players"}`,
+      itemCents: total,
+      feeCents: 0,
+      totalCents: total,
+      status: tee.status === "held" ? "checkout" : tee.status,
+      expiresAt: tee.holdExpiresAt,
     };
   }
   const mp = await mpEntryById(db, id);

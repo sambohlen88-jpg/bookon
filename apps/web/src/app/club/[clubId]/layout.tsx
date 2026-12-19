@@ -33,6 +33,7 @@ export default async function ClubLayout({
             links={[
               { href: base, label: "Overview", exact: true },
               { href: `${base}/tee-sheet`, label: "Tee sheet", reload: true },
+              { href: `${base}/online-booking`, label: "Online booking" },
               { href: `${base}/details`, label: "Details" },
               { href: `${base}/prices`, label: "Prices" },
               { href: `${base}/events`, label: "Events" },

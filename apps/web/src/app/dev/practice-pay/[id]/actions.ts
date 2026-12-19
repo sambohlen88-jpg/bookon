@@ -1,13 +1,15 @@
 "use server";
 
 import { notFound, redirect } from "next/navigation";
-import { entryById, mpEntryById } from "@bookon/db";
+import { clubById, entryById, mpEntryById, teeBookingById } from "@bookon/db";
 import {
   PRACTICE_PREFIX,
   entryManageLink,
   entryPaid,
   mpEntryPaid,
   mpManageLink,
+  teeBookingPaid,
+  teeManageLink,
 } from "@bookon/payments";
 import { getDb } from "@/lib/db";
 import { paymentContext } from "@/lib/payments";
@@ -18,7 +20,7 @@ async function practiceContext() {
   return ctx!;
 }
 
-/** Practice only: pretend the card was charged (event and match play entries), as Stripe would. */
+/** Practice only: pretend the card was charged (events, match play and tee times), as Stripe would. */
 export async function practicePay(formData: FormData) {
   const ctx = await practiceContext();
   const id = String(formData.get("id") ?? "");
@@ -27,6 +29,12 @@ export async function practicePay(formData: FormData) {
     if (entry.status === "checkout" && entry.checkoutExpiresAt > ctx.now)
       await entryPaid(ctx, entry.id, `${PRACTICE_PREFIX}pi_${entry.id}`);
     redirect(`${entryManageLink(ctx.site, entry)}?paid=1`);
+  }
+  const tee = await teeBookingById(getDb(), id);
+  if (tee?.provider === "practice") {
+    if (tee.status === "held" && tee.holdExpiresAt && tee.holdExpiresAt > ctx.now)
+      await teeBookingPaid(ctx, tee.id, `${PRACTICE_PREFIX}pi_${tee.id}`);
+    redirect(`${teeManageLink(ctx.site, tee)}?paid=1`);
   }
   const mp = await mpEntryById(getDb(), id);
   if (mp?.provider !== "practice") notFound();
@@ -43,6 +51,11 @@ export async function practiceLeave(formData: FormData) {
   const entry = await entryById(db, id);
   if (entry?.provider === "practice")
     redirect(`/competitions/${entry.eventId}?cancelled=${entry.id}`);
+  const tee = await teeBookingById(db, id);
+  if (tee?.provider === "practice") {
+    const club = await clubById(db, tee.clubId);
+    redirect(`/book/${club?.slug ?? ""}?left=${tee.manageToken}`);
+  }
   const mp = await mpEntryById(db, id);
   if (mp?.provider !== "practice") notFound();
   redirect(`/matchplay/${mp!.compId}?cancelled=${mp!.id}`);

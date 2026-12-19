@@ -7,9 +7,12 @@ import {
   isSubscribed,
   listAlerts,
   listFavourites,
+  listPasskeys,
+  listSignedInDevices,
   listPushSubscriptions,
   listSearchableCourses,
   listVisits,
+  teeBookingsForGolfer,
   type Alert,
 } from "@bookon/db";
 import {
@@ -26,15 +29,18 @@ import { AlertSummary } from "@/components/alert-summary";
 import { PushToggle } from "@/components/push-toggle";
 import { SiteHeader } from "@/components/site-header";
 import { Notice, primaryButton, secondaryButton } from "@/components/ui";
-import { currentUser } from "@/lib/auth";
+import { recentlyChecked } from "@/lib/access";
+import { authToken, currentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { pushPublicKey } from "@/lib/push";
+import { AccountSecurity } from "./security";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "My account · BookOn" };
 
 const TABS = [
   { id: "courses", label: "My courses" },
+  { id: "bookings", label: "Tee times" },
   { id: "alerts", label: "Alerts" },
   { id: "entries", label: "Competitions" },
   { id: "visits", label: "Looked at" },
@@ -53,7 +59,7 @@ export default async function AccountPage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const { error, tab: askedTab, newsletter, alert: alertSaved } = await searchParams;
+  const { error, tab: askedTab, newsletter, alert: alertSaved, details } = await searchParams;
   // Old links to the Lessons tab (coaching was removed in Milestone 29) open Competitions.
   const asked = askedTab === "lessons" ? "entries" : askedTab;
   const tab: Tab = TABS.some((t) => t.id === asked) ? (asked as Tab) : "courses";
@@ -72,12 +78,23 @@ export default async function AccountPage({
     await listPushSubscriptions(db, user.id),
     await pushPublicKey(),
   ];
+  // Tee times booked on clubs' own pages (Milestone 31).
+  const teeTimes = tab === "bookings" ? await teeBookingsForGolfer(db, user.id, user.email) : [];
   // Club event entries (Milestone 21).
   const entries = tab === "entries" ? await entriesForGolfer(db, user.email, user.id) : [];
   const courseNames = new Map(courses.map((c) => [c.slug, c.name]));
   const pausedSlugs = new Set(courses.filter((c) => !c.live).map((c) => c.slug));
   // The newsletter (Milestone 27), shown under Settings.
   const subscribed = tab === "settings" ? await isSubscribed(db, user.email) : false;
+  // Details, passkeys and devices (Milestone 31), also under Settings.
+  const security =
+    tab === "settings"
+      ? {
+          passkeys: await listPasskeys(db, user.id),
+          signedIn: await listSignedInDevices(db, user.id, await authToken(), now),
+          checked: await recentlyChecked(),
+        }
+      : null;
 
   return (
     <>
@@ -146,6 +163,42 @@ export default async function AccountPage({
                   Search my courses
                 </Link>
               </>
+            )}
+          </section>
+        )}
+
+        {tab === "bookings" && (
+          <section className={section} aria-labelledby="tee-times">
+            <h2 id="tee-times" className={heading}>
+              Tee times
+            </h2>
+            {teeTimes.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">
+                Tee times you book and pay for on a club&apos;s BookOn page show here.
+              </p>
+            ) : (
+              <ul className={card}>
+                {teeTimes.map((b) => (
+                  <li key={b.id} className={row}>
+                    <span>
+                      <span className="block">
+                        {formatPerthDay(perthDate(b.startTime))}, {formatPerthTime(b.startTime)}
+                      </span>
+                      <span className="block text-sm text-muted">
+                        {b.courseName} · {b.players} {b.players === 1 ? "player" : "players"}
+                        {b.status === "cancelled"
+                          ? " · cancelled"
+                          : b.startTime < now
+                            ? " · played"
+                            : ""}
+                      </span>
+                    </span>
+                    <a href={`/booking/${b.manageToken}`} className={secondaryButton}>
+                      {b.status === "booked" && b.startTime >= now ? "See or cancel" : "See"}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
         )}
@@ -330,8 +383,18 @@ export default async function AccountPage({
           </section>
         )}
 
+        {security && (
+          <AccountSecurity
+            user={user}
+            passkeys={security.passkeys}
+            devices={security.signedIn}
+            checked={security.checked}
+            detailsMessage={details}
+          />
+        )}
+
         {tab === "settings" && (
-          <section className={section} aria-labelledby="newsletter">
+          <section className="mt-8" aria-labelledby="newsletter">
             <h2 id="newsletter" className={heading}>
               BookOn news
             </h2>
@@ -358,7 +421,7 @@ export default async function AccountPage({
         )}
 
         {tab === "settings" && (
-          <section className={section} aria-labelledby="settings">
+          <section className="mt-8" aria-labelledby="settings">
             <h2 id="settings" className={heading}>
               Account
             </h2>
