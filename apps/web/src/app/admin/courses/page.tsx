@@ -1,7 +1,17 @@
 import Link from "next/link";
 import { formatAgo } from "@bookon/core";
-import { listCoursesForAdmin } from "@bookon/db";
+import { cannotReadTimes, cannotSwitchOn, listCoursesForAdmin } from "@bookon/db";
+import {
+  allowReadingTimes,
+  hideCourseFromSite,
+  showCourseOnSite,
+  startBookingThroughBookOn,
+  stopBookingThroughBookOn,
+  stopReadingTimes,
+} from "@/app/admin/actions";
+import { CourseSwitch } from "@/components/admin/course-switch";
 import { PageTitle, Pill, tableClass, tdClass, thClass } from "@/components/admin/ui";
+import { Notice, primaryButton } from "@/components/ui";
 import { requireAdmin } from "@/lib/access";
 import { PROBLEM_LABEL } from "@/lib/check-problems";
 import { getDb } from "@/lib/db";
@@ -12,7 +22,7 @@ export default async function CoursesAdminPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   await requireAdmin();
-  const { show = "all" } = await searchParams;
+  const { show = "all", error } = await searchParams;
   const now = new Date();
   const all = await listCoursesForAdmin(getDb(), now);
   const courses = all.filter((c) =>
@@ -24,8 +34,16 @@ export default async function CoursesAdminPage({
     <>
       <PageTitle
         title="Courses"
-        intro="Every course, whether it's on the site, and how its checks are going."
+        intro="Every course, its switches, and how its checks are going. Read times: the club has agreed to BookOn showing its live times. BookOn booking: the club runs on BookOn's tee sheet."
       />
+      {error && (
+        <div className="mb-4">
+          <Notice tone="warning">{error}</Notice>
+        </div>
+      )}
+      <Link href="/admin/courses/new" className={`${primaryButton} mb-4`}>
+        Add a course
+      </Link>
       <nav aria-label="Filter" className="mb-4 flex gap-2">
         {[
           ["all", `All (${all.length})`],
@@ -47,6 +65,8 @@ export default async function CoursesAdminPage({
             <tr>
               <th className={thClass}>Course</th>
               <th className={thClass}>On site</th>
+              <th className={thClass}>Read times</th>
+              <th className={thClass}>BookOn booking</th>
               <th className={thClass}>Booking system</th>
               <th className={thClass}>Last good check</th>
               <th className={thClass}>Problems (24 h)</th>
@@ -65,7 +85,39 @@ export default async function CoursesAdminPage({
                   <span className="block text-muted">{c.suburb}</span>
                 </td>
                 <td className={tdClass}>
-                  <Pill tone={c.enabled ? "good" : "muted"}>{c.enabled ? "On" : "Off"}</Pill>
+                  <CourseSwitch
+                    compact
+                    back="list"
+                    label={`${c.name} on the site`}
+                    slug={c.slug}
+                    on={c.enabled}
+                    turnOn={showCourseOnSite}
+                    turnOff={hideCourseFromSite}
+                    blocked={cannotSwitchOn(c)}
+                  />
+                </td>
+                <td className={tdClass}>
+                  <CourseSwitch
+                    compact
+                    back="list"
+                    label={`Permission to read ${c.name}'s tee times`}
+                    slug={c.slug}
+                    on={c.readTimes}
+                    turnOn={allowReadingTimes}
+                    turnOff={stopReadingTimes}
+                    blocked={cannotReadTimes(c)}
+                  />
+                </td>
+                <td className={tdClass}>
+                  <CourseSwitch
+                    compact
+                    back="list"
+                    label={`${c.name} booking through BookOn`}
+                    slug={c.slug}
+                    on={c.bookonBooking}
+                    turnOn={startBookingThroughBookOn}
+                    turnOff={stopBookingThroughBookOn}
+                  />
                 </td>
                 <td className={tdClass}>{c.platform}</td>
                 <td className={tdClass}>

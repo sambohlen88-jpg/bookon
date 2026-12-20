@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { formatAgo, formatPerthDay, formatPerthTime, perthDate } from "@bookon/core";
+import { formatAgo, formatPerthDay, formatPerthTime, formatPrice, perthDate } from "@bookon/core";
 import {
   entriesForGolfer,
   isSubscribed,
@@ -13,6 +13,8 @@ import {
   listSearchableCourses,
   listVisits,
   teeBookingsForGolfer,
+  teeBookingsToPayToward,
+  teeOwingCents,
   type Alert,
 } from "@bookon/db";
 import {
@@ -80,6 +82,11 @@ export default async function AccountPage({
   ];
   // Tee times booked on clubs' own pages (Milestone 31).
   const teeTimes = tab === "bookings" ? await teeBookingsForGolfer(db, user.id, user.email) : [];
+  // Milestone 32: split bookings someone asked this golfer (by email) to pay towards.
+  const toPay =
+    tab === "bookings"
+      ? (await teeBookingsToPayToward(db, user.email)).filter((b) => b.userId !== user.id)
+      : [];
   // Club event entries (Milestone 21).
   const entries = tab === "entries" ? await entriesForGolfer(db, user.email, user.id) : [];
   const courseNames = new Map(courses.map((c) => [c.slug, c.name]));
@@ -167,6 +174,31 @@ export default async function AccountPage({
           </section>
         )}
 
+        {tab === "bookings" && toPay.length > 0 && (
+          <section className={section} aria-labelledby="to-pay">
+            <h2 id="to-pay" className={heading}>
+              Your share to pay
+            </h2>
+            <ul className={card}>
+              {toPay.map((b) => (
+                <li key={b.id} className={row}>
+                  <span>
+                    <span className="block">
+                      {formatPerthDay(perthDate(b.startTime))}, {formatPerthTime(b.startTime)}
+                    </span>
+                    <span className="block text-sm text-muted">
+                      Booked by {b.name} · {formatPrice(teeOwingCents(b))} still to pay
+                    </span>
+                  </span>
+                  <a href={`/pay/${b.shareToken}`} className={primaryButton}>
+                    Pay
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {tab === "bookings" && (
           <section className={section} aria-labelledby="tee-times">
             <h2 id="tee-times" className={heading}>
@@ -188,9 +220,11 @@ export default async function AccountPage({
                         {b.courseName} · {b.players} {b.players === 1 ? "player" : "players"}
                         {b.status === "cancelled"
                           ? " · cancelled"
-                          : b.startTime < now
-                            ? " · played"
-                            : ""}
+                          : b.payBy
+                            ? ` · reserved, ${formatPrice(teeOwingCents(b))} still to pay`
+                            : b.startTime < now
+                              ? " · played"
+                              : ""}
                       </span>
                     </span>
                     <a href={`/booking/${b.manageToken}`} className={secondaryButton}>

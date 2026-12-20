@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import type { TeeTime } from "@bookon/core";
 import { LOCAL_DATABASE_URL, createDb, postgresOptions, type DbHandle } from "./client";
 import {
@@ -11,7 +12,7 @@ import {
   snapshotsFor,
   startFetchRun,
 } from "./queries";
-import { availabilityChecks, fetchRuns } from "./schema";
+import { availabilityChecks, courses, fetchRuns } from "./schema";
 import { seed, seedIfEmpty } from "./seed";
 
 let handle: DbHandle;
@@ -44,8 +45,8 @@ function teeTime(courseId: string, iso: string, overrides: Partial<TeeTime> = {}
 describe("seed", () => {
   it("creates the courses, with Wembley switched off", async () => {
     const enabled = await listEnabledCourses(handle.db);
-    // 26 golf courses and 5 simulator or range venues.
-    expect(enabled).toHaveLength(31);
+    // 54 golf courses (every Perth course from Milestone 32) and 5 simulator or range venues.
+    expect(enabled).toHaveLength(59);
     expect(enabled.map((c) => c.slug)).toEqual(
       expect.arrayContaining(["collier-park", "hamersley", "the-cut"]),
     );
@@ -65,7 +66,28 @@ describe("seed", () => {
       holes: 0,
       platformConfig: { venue: "albatross-lounge", group: "bays", bays: ["1", "2"] },
     });
-    expect(await findCourseBySlug(handle.db, "collier-park")).toMatchObject({ kind: "course" });
+    expect(await findCourseBySlug(handle.db, "collier-park")).toMatchObject({
+      kind: "course",
+      readTimes: false,
+    });
+    // Milestone 32: only the courses read before the switch start with permission.
+    expect(await findCourseBySlug(handle.db, "hamersley")).toMatchObject({ readTimes: true });
+    expect(await findCourseBySlug(handle.db, "lake-claremont")).toMatchObject({
+      enabled: true,
+      readTimes: false,
+    });
+    const [royalPerth] = await handle.db
+      .select()
+      .from(courses)
+      .where(eq(courses.slug, "royal-perth"));
+    expect(royalPerth).toMatchObject({
+      platform: "manual",
+      enabled: true,
+      readTimes: false,
+      membersClub: true,
+      websiteUrl: "https://www.rpgc.com.au",
+      area: "south",
+    });
     expect(await findCourseBySlug(handle.db, "joondalup-resort")).toMatchObject({
       platformConfig: expect.objectContaining({ bookingResourceId: "3900000" }),
     });
@@ -77,14 +99,14 @@ describe("seed", () => {
     // The migrations add the sims and ranges, but not the golf courses.
     expect(await listEnabledCourses(fresh.db)).toHaveLength(5);
     expect(await seedIfEmpty(fresh.db)).toBe(true);
-    expect(await listEnabledCourses(fresh.db)).toHaveLength(31);
+    expect(await listEnabledCourses(fresh.db)).toHaveLength(59);
     expect(await seedIfEmpty(fresh.db)).toBe(false);
     await fresh.close();
   });
 
   it("can run twice without duplicating", async () => {
     await seed(handle.db);
-    expect(await listEnabledCourses(handle.db)).toHaveLength(31);
+    expect(await listEnabledCourses(handle.db)).toHaveLength(59);
   });
 });
 

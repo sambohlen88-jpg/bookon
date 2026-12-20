@@ -15,7 +15,7 @@ import {
 } from "@bookon/core";
 import { logChange, type Actor } from "./admin";
 import type { Database } from "./client";
-import { clubs, courses, teeBookings, teeRefunds } from "./schema";
+import { clubs, courses, teeBookings, teePayments, teeRefunds } from "./schema";
 import { checkBookingDetails, lockAndCheck, type TeeBooking } from "./tee-sheet";
 
 export type TeeRefund = typeof teeRefunds.$inferSelect;
@@ -80,6 +80,10 @@ export interface OnlineBookingInput {
   userId?: string | null;
   provider: "stripe" | "practice";
   freeCancelHours: number;
+  /** Milestone 32: when partners must pay by, if the booker isn't paying in full. */
+  payBy?: Date | null;
+  /** Partners to email the share link to. */
+  partnerEmails?: string[];
 }
 
 /** Hold the spots for a golfer about to pay. Fails if the time filled up meanwhile. */
@@ -124,6 +128,9 @@ export async function holdTeeBooking(
         priceLines: input.priceLines.filter((l) => l.count > 0),
         provider: input.provider,
         freeCancelUntil: freeCancelUntil(startTime, input.freeCancelHours),
+        payBy: input.payBy ?? null,
+        shareToken: randomBytes(24).toString("base64url"),
+        partnerEmails: input.partnerEmails ?? [],
       })
       .returning();
     return { booking: booking! };
@@ -156,96 +163,8 @@ export async function setTeeCheckout(db: Database, id: string, checkoutId: strin
     .where(and(eq(teeBookings.id, id), eq(teeBookings.status, "held")));
 }
 
-export function markTeeBookingPaid(
-  db: Database,
-  id: string,
-  paymentId: string,
-  paidCents: number,
-  now: Date,
-) {
-  return moveBooking(db, id, ["held"], {
-    status: "booked",
-    paymentId,
-    paidCents,
-    paidAt: now,
-    updatedAt: now,
-  });
-}
-
 export function markTeeBookingAbandoned(db: Database, id: string, now: Date) {
   return moveBooking(db, id, ["held"], { status: "abandoned", updatedAt: now });
-}
-
-/**
- * The payment came through after the hold was let go (a slow card, a late webhook). Put the
- * booking back on the sheet if there's still room; null if not, so the caller refunds.
- */
-export async function reviveTeeBooking(
-  db: Database,
-  id: string,
-  paymentId: string,
-  paidCents: number,
-  now: Date,
-): Promise<TeeBooking | null> {
-  return db.transaction(async (tx) => {
-    const [current] = await tx.select().from(teeBookings).where(eq(teeBookings.id, id));
-    if (!current || current.status !== "abandoned") return null;
-    const clash = await lockAndCheck(
-      tx as unknown as Database,
-      current.courseId,
-      {
-        date: current.playDate,
-        time: current.time,
-        tee: current.tee,
-        holes: current.holes,
-        players: current.players,
-      },
-      current.id,
-      now,
-    );
-    if (clash) return null;
-    const [row] = await tx
-      .update(teeBookings)
-      .set({ status: "booked", paymentId, paidCents, paidAt: now, updatedAt: now })
-      .where(and(eq(teeBookings.id, id), eq(teeBookings.status, "abandoned")))
-      .returning();
-    return row ?? null;
-  });
-}
-
-/**
- * The payment came through but the booking couldn't go back on the sheet: record the payment
- * and that it was all given back, so the takings add up.
- */
-export async function recordRefundedLatePayment(
-  db: Database,
-  booking: TeeBooking,
-  paymentId: string,
-  paidCents: number,
-  now: Date,
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(teeBookings)
-      .set({ paymentId, paidCents, refundCents: paidCents, paidAt: now, updatedAt: now })
-      .where(
-        and(
-          eq(teeBookings.id, booking.id),
-          eq(teeBookings.status, "abandoned"),
-          eq(teeBookings.paidCents, 0),
-        ),
-      )
-      .returning();
-    if (row && paidCents > 0)
-      await tx.insert(teeRefunds).values({
-        bookingId: booking.id,
-        clubId: booking.clubId,
-        amountCents: paidCents,
-        reason: "Paid after the time was taken",
-        by: "bookon",
-        createdAt: now,
-      });
-  });
 }
 
 export async function teeBookingByCheckout(
@@ -275,66 +194,6 @@ export async function staleTeeHolds(db: Database, now: Date): Promise<TeeBooking
 /** Money not yet given back. */
 export function refundableCents(booking: Pick<TeeBooking, "paidCents" | "refundCents">): number {
   return Math.max(0, booking.paidCents - booking.refundCents);
-}
-
-/**
- * Record a refund that Stripe has made, and optionally cancel the booking with it. Only goes
- * ahead if nobody else refunded or cancelled it meanwhile (`expectRefunded`).
- */
-export async function recordTeeRefund(
-  db: Database,
-  booking: TeeBooking,
-  input: {
-    amountCents: number;
-    reason: string;
-    by: string;
-    cancel: boolean;
-    expectRefunded: number;
-  },
-  now: Date,
-): Promise<TeeBooking | null> {
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .update(teeBookings)
-      .set({
-        refundCents: sql`${teeBookings.refundCents} + ${input.amountCents}`,
-        updatedAt: now,
-        ...(input.cancel
-          ? { status: "cancelled" as const, cancelledAt: now, cancelledBy: input.by }
-          : {}),
-      })
-      .where(
-        and(
-          eq(teeBookings.id, booking.id),
-          eq(teeBookings.refundCents, input.expectRefunded),
-          input.cancel
-            ? eq(teeBookings.status, "booked")
-            : inArray(teeBookings.status, ["booked", "cancelled"]),
-        ),
-      )
-      .returning();
-    if (!row) return null;
-    if (input.amountCents > 0)
-      await tx.insert(teeRefunds).values({
-        bookingId: booking.id,
-        clubId: booking.clubId,
-        amountCents: input.amountCents,
-        reason: input.reason.trim().slice(0, 300),
-        by: input.by,
-        createdAt: now,
-      });
-    return row;
-  });
-}
-
-/** Cancel a paid online booking without giving money back (the club's call, after the free window). */
-export function cancelPaidTeeBooking(db: Database, id: string, by: string, now: Date) {
-  return moveBooking(db, id, ["booked"], {
-    status: "cancelled",
-    cancelledAt: now,
-    cancelledBy: by,
-    updatedAt: now,
-  });
 }
 
 export async function teeRefundsFor(db: Database, bookingId: string): Promise<TeeRefund[]> {
@@ -422,13 +281,13 @@ export async function onlineTakings(
   const start = perthToUtc(from, "00:00");
   const end = perthToUtc(to, "00:00");
   const endExclusive = new Date(end.getTime() + 24 * 60 * 60 * 1000);
+  // New bookings count on the day of their first payment.
   const paidDay = sql<string>`to_char(${teeBookings.paidAt} at time zone 'Australia/Perth', 'YYYY-MM-DD')`;
-  const paid = await db
+  const booked = await db
     .select({
       date: paidDay,
       bookings: sql<number>`count(*)::int`,
       players: sql<number>`sum(${teeBookings.players})::int`,
-      paidCents: sql<number>`sum(${teeBookings.paidCents})::int`,
     })
     .from(teeBookings)
     .where(
@@ -439,6 +298,20 @@ export async function onlineTakings(
       ),
     )
     .groupBy(paidDay);
+  // Milestone 32: each payment (booker, partner or saved card) counts on the day it was paid.
+  const paymentDay = sql<string>`to_char(${teePayments.paidAt} at time zone 'Australia/Perth', 'YYYY-MM-DD')`;
+  const paid = await db
+    .select({ date: paymentDay, paidCents: sql<number>`sum(${teePayments.amountCents})::int` })
+    .from(teePayments)
+    .where(
+      and(
+        clubId ? eq(teePayments.clubId, clubId) : undefined,
+        eq(teePayments.status, "paid"),
+        gte(teePayments.paidAt, start),
+        lt(teePayments.paidAt, endExclusive),
+      ),
+    )
+    .groupBy(paymentDay);
   const refundDay = sql<string>`to_char(${teeRefunds.createdAt} at time zone 'Australia/Perth', 'YYYY-MM-DD')`;
   const refunds = await db
     .select({ date: refundDay, refundCents: sql<number>`sum(${teeRefunds.amountCents})::int` })
@@ -457,12 +330,8 @@ export async function onlineTakings(
       days.set(date, { date, bookings: 0, players: 0, paidCents: 0, refundCents: 0 });
     return days.get(date)!;
   };
-  for (const p of paid)
-    Object.assign(day(p.date), {
-      bookings: p.bookings,
-      players: p.players,
-      paidCents: p.paidCents,
-    });
+  for (const b of booked) Object.assign(day(b.date), { bookings: b.bookings, players: b.players });
+  for (const p of paid) day(p.date).paidCents = p.paidCents;
   for (const r of refunds) day(r.date).refundCents = r.refundCents;
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }

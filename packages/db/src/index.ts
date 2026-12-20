@@ -25,3 +25,5 @@ export * from "./news";
 export * from "./newsletter";
 export * from "./tee-sheet";
 export * from "./tee-online";
+export * from "./bookon-times";
+export * from "./tee-payments";

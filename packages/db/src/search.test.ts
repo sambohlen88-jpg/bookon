@@ -257,6 +257,23 @@ describe("searchTeeTimes", () => {
       await setCoursePlatform(handle.db, "collier-park", "quick18");
     }
   });
+
+  it("lists every other Perth course with a link to the club, marking members' clubs (Milestone 32)", async () => {
+    const result = await searchTeeTimes(
+      handle.db,
+      { ...base, courseSlugs: ["royal-perth", "altone-park", "hamersley"] },
+      now,
+    );
+    expect(result.courses.map((c) => c.course.slug)).toEqual(["hamersley"]);
+    expect(result.bookWithClub).toEqual([
+      expect.objectContaining({
+        slug: "altone-park",
+        membersClub: false,
+        bookingUrl: "https://www.altoneparkgolfcourse.com.au/",
+      }),
+      expect.objectContaining({ slug: "royal-perth", membersClub: true, area: "south" }),
+    ]);
+  });
 });
 
 describe("simulator and range bays", () => {
@@ -329,7 +346,7 @@ describe("simulator and range bays", () => {
 describe("listSearchableCourses", () => {
   it("lists only switched on courses", async () => {
     const slugs = (await listSearchableCourses(handle.db)).map((c) => c.slug);
-    expect(slugs).toHaveLength(31);
+    expect(slugs).toHaveLength(59);
     expect(slugs).not.toContain("wembley");
   });
 });

@@ -1,8 +1,11 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   addClubMember,
   addPhotoForClub,
   approveClubApplication,
+  cannotBookOnBookOn,
+  cannotReadTimes,
   cannotSwitchOn,
   clubById,
   clubRole,
@@ -19,7 +22,9 @@ import {
   removeClubMember,
   replaceClubRates,
   requestChange,
+  setCourseBookonBooking,
   setCourseEnabled,
+  setCourseReadTimes,
   updateClubProfile,
   updateCourse,
   type Actor,
@@ -45,6 +50,7 @@ import {
 } from "./queries";
 import { clubApplications, clubs } from "./schema";
 import { seed } from "./seed";
+import { seedSampleTeeSheet } from "./tee-sheet";
 
 const now = new Date("2026-10-18T02:00:00Z");
 const admin: Actor = { email: "owner@bookon.au", role: "admin" };
@@ -293,7 +299,7 @@ describe("club logins", () => {
 });
 
 describe("courses in admin", () => {
-  it("only switch on when BookOn can read their booking page", async () => {
+  it("list any course with a website, and read times only with permission (Milestone 32)", async () => {
     const result = await approveClubApplication(
       handle.db,
       await sentListing("Switch Club"),
@@ -303,8 +309,13 @@ describe("courses in admin", () => {
     );
     if ("error" in result) throw new Error(result.error);
     const [course] = await coursesForClub(handle.db, result.clubId);
-    expect(cannotSwitchOn(course!)).toMatch(/booking system settings/);
-    expect(await setCourseEnabled(handle.db, course!, true, admin, now)).toMatchObject({
+    // On the site with just a link to the club.
+    expect(cannotSwitchOn(course!)).toBeNull();
+    expect(cannotSwitchOn({ websiteUrl: " ", bookingUrl: "" })).toMatch(/website/);
+    expect(await setCourseEnabled(handle.db, course!, true, admin, now)).toEqual({ ok: true });
+    // Reading its times needs the booking system's settings first.
+    expect(cannotReadTimes(course!)).toMatch(/booking system/);
+    expect(await setCourseReadTimes(handle.db, course!, true, admin, now)).toMatchObject({
       error: expect.any(String),
     });
     await updateCourse(
@@ -317,32 +328,51 @@ describe("courses in admin", () => {
         latitude: -32.01,
         longitude: 115.87,
         holes: course!.holes,
+        membersClub: false,
         websiteUrl: course!.websiteUrl,
         bookingUrl: course!.bookingUrl,
         bookingWindowDays: course!.bookingWindowDays,
         typicalGreenFeeCents: 4500,
         notes: null,
-        platform: "miclub",
-        platformConfig: { baseUrl: "https://lakeside.miclub.com.au", bookingResourceId: "1" },
+        platform: "quick18",
+        platformConfig: { baseUrl: "https://lakeside.quick18.com" },
       },
       admin,
       now,
     );
     const updated = (await coursesForClub(handle.db, result.clubId))[0]!;
-    // Settings alone aren't enough: the worker must have read the page once.
-    expect(await setCourseEnabled(handle.db, updated, true, admin, now)).toMatchObject({
-      error: expect.stringContaining("Test the course with the worker"),
-    });
-    await saveDayAvailability(handle.db, updated.id, "2026-10-18", [], now);
-    expect(cannotSwitchOn(updated)).toBeNull();
-    expect(await setCourseEnabled(handle.db, updated, true, admin, now)).toEqual({ ok: true });
-    const log = await listChangeLog(handle.db, { clubId: result.clubId, limit: 2 });
-    expect(log[0]!.action).toBe("Switched course on");
+    expect(cannotReadTimes(updated)).toBeNull();
+    expect(await setCourseReadTimes(handle.db, updated, true, admin, now)).toEqual({ ok: true });
+    const [read] = await coursesForClub(handle.db, result.clubId);
+    expect(read!.readTimes).toBe(true);
+    const log = await listChangeLog(handle.db, { clubId: result.clubId, limit: 3 });
+    expect(log.map((l) => l.action)).toEqual([
+      "Allowed reading tee times",
+      "Edited course",
+      "Switched course on",
+    ]);
     expect(log[1]!.details).toMatchObject({
       typicalGreenFeeCents: { from: null, to: 4500 },
       area: { from: null, to: "south" },
     });
-    expect(cannotSwitchOn({ ...updated, platform: "chronogolf" })).toMatch(/Chronogolf/);
+    expect(cannotReadTimes({ ...updated, platform: "chronogolf" })).toMatch(/Chronogolf/);
+  });
+
+  it("only take bookings through BookOn once the club's tee sheet and online booking are ready", async () => {
+    await seedSampleTeeSheet(handle.db, now);
+    const [club] = await handle.db.select().from(clubs).where(eq(clubs.slug, "sample-park"));
+    const [course] = await coursesForClub(handle.db, club!.id);
+    expect(await cannotBookOnBookOn(handle.db, course!)).toMatch(/online booking/);
+    expect(await setCourseBookonBooking(handle.db, course!, true, admin, now)).toMatchObject({
+      error: expect.stringContaining("online booking"),
+    });
+    await handle.db.update(clubs).set({ onlineBooking: true }).where(eq(clubs.id, club!.id));
+    expect(await setCourseBookonBooking(handle.db, course!, true, admin, now)).toEqual({
+      ok: true,
+    });
+    expect((await coursesForClub(handle.db, club!.id))[0]!.bookonBooking).toBe(true);
+    const [log] = await listChangeLog(handle.db, { clubId: club!.id, limit: 1 });
+    expect(log!.action).toBe("Turned on booking through BookOn");
   });
 
   it("show how each course's checks are going", async () => {

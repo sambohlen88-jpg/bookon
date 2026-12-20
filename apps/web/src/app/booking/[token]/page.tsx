@@ -10,10 +10,20 @@ import {
   googleCalendarEventLink,
   perthDate,
 } from "@bookon/core";
-import { clubById, teeBookingByToken, teeRefundsFor, teeSheetCourses } from "@bookon/db";
+import {
+  clubById,
+  isReserved,
+  teeBookingByToken,
+  teeBookingTotal,
+  teeOwingCents,
+  teePaymentsFor,
+  teeRefundsFor,
+  teeSheetCourses,
+} from "@bookon/db";
 import { teeCalendarEvent, teePlace } from "@bookon/email";
-import { checkTeeCheckout, clubPhone, freeToCancel } from "@bookon/payments";
+import { checkTeeCheckout, clubPhone, freeToCancel, teeShareLink } from "@bookon/payments";
 import { Checkbox } from "@/components/form";
+import { ShareLink } from "@/components/share-link";
 import { SiteHeader } from "@/components/site-header";
 import { Notice, secondaryButton } from "@/components/ui";
 import { getDb } from "@/lib/db";
@@ -53,6 +63,12 @@ export default async function MyTeeBooking({
   const link = `${ctx?.site ?? ""}/booking/${token}`;
   const refunds = b.refundCents > 0 ? await teeRefundsFor(db, b.id) : [];
   const canCancel = freeToCancel(b, now);
+  // Milestone 32: a split booking, reserved until it's all paid.
+  const reserved = isReserved(b);
+  const payments = (await teePaymentsFor(db, b.id)).filter((p) => p.status === "paid");
+  const owing = teeOwingCents(b);
+  const total = teeBookingTotal(b);
+  const shareLink = teeShareLink(ctx?.site ?? "", b);
 
   return (
     <>
@@ -60,13 +76,15 @@ export default async function MyTeeBooking({
       <main className="mx-auto max-w-xl px-4 pb-16 pt-6 md:px-6 md:pt-10">
         <p className="text-sm font-medium text-brand">{club!.name}</p>
         <h1 className="mt-1 text-3xl font-bold tracking-tight">
-          {b.status === "booked"
-            ? "You're booked"
-            : b.status === "held"
-              ? "Waiting for your payment"
-              : b.status === "cancelled"
-                ? "Booking cancelled"
-                : "Not booked"}
+          {reserved
+            ? "Reserved"
+            : b.status === "booked"
+              ? "You're booked"
+              : b.status === "held"
+                ? "Waiting for your payment"
+                : b.status === "cancelled"
+                  ? "Booking cancelled"
+                  : "Not booked"}
         </h1>
         {query.problem && (
           <div className="mt-4">
@@ -75,8 +93,42 @@ export default async function MyTeeBooking({
         )}
         {b.status === "booked" && query.paid && (
           <div className="mt-4">
-            <Notice tone="info">Paid, thanks. We&apos;ve emailed your booking to {b.email}.</Notice>
+            <Notice tone="info">
+              Paid, thanks. We&apos;ve emailed your booking to {b.email}
+              {reserved ? ", with the link for your playing partners." : "."}
+            </Notice>
           </div>
+        )}
+        {reserved && (
+          <section aria-labelledby="split" className="mt-6 rounded-xl border border-border p-4">
+            <h2 id="split" className="text-lg font-semibold">
+              {formatPrice(owing)} still to pay
+            </h2>
+            {b.cardDeclinedAt ? (
+              <div className="mt-2">
+                <Notice tone="warning">
+                  Your card was declined for the rest. Pay {formatPrice(owing)} by {when(b.payBy!)}{" "}
+                  to keep the booking. If it isn&apos;t paid by then, we&apos;ll cancel it and
+                  refund everyone who&apos;s paid.
+                </Notice>
+              </div>
+            ) : (
+              <p className="mt-1 text-sm">
+                Your playing partners pay their share with the link below. If it isn&apos;t all paid
+                by {when(b.payBy!)}, we&apos;ll charge the rest to your card.
+              </p>
+            )}
+            <div className="mt-4">
+              <ShareLink
+                url={shareLink}
+                title={`Golf at ${teePlace(where)}`}
+                text={`Pay your share for golf at ${teePlace(where)}, ${when(b.startTime)}:`}
+              />
+            </div>
+            <a href={`/pay/${b.shareToken}`} className={`${secondaryButton} mt-3 w-full`}>
+              Pay more yourself
+            </a>
+          </section>
         )}
         {b.status === "held" && (
           <div className="mt-4">
@@ -124,11 +176,27 @@ export default async function MyTeeBooking({
                 )
                 .join(", ")}
             </dd>
-            {b.paidCents > 0 && (
+            {payments.length > 1 || reserved ? (
               <>
-                <dt className="text-muted">Paid</dt>
-                <dd>{formatPrice(b.paidCents)}</dd>
+                <dt className="text-muted">Total</dt>
+                <dd>{formatPrice(total)}</dd>
+                {payments.map((p) => (
+                  <div key={p.id} className="contents">
+                    <dt className="text-muted">Paid</dt>
+                    <dd>
+                      {formatPrice(p.amountCents)} by{" "}
+                      {p.role === "partner" ? p.name : p.role === "card" ? "your card" : "you"}
+                    </dd>
+                  </div>
+                ))}
               </>
+            ) : (
+              b.paidCents > 0 && (
+                <>
+                  <dt className="text-muted">Paid</dt>
+                  <dd>{formatPrice(b.paidCents)}</dd>
+                </>
+              )
             )}
             {refunds.map((r) => (
               <div key={r.id} className="contents">
@@ -169,8 +237,10 @@ export default async function MyTeeBooking({
                 <form action={cancelMyTeeBooking} className="flex flex-col gap-3 pb-4">
                   <input type="hidden" name="token" value={token} />
                   <p className="text-sm">
-                    You&apos;ll get {formatPrice(b.paidCents - b.refundCents)} back in full. Free
-                    cancellation ends {when(b.freeCancelUntil!)}.
+                    {payments.length > 1
+                      ? `Everyone who's paid gets their money back in full (${formatPrice(b.paidCents - b.refundCents)} in all).`
+                      : `You'll get ${formatPrice(b.paidCents - b.refundCents)} back in full.`}{" "}
+                    Free cancellation ends {when(b.freeCancelUntil!)}.
                   </p>
                   <Checkbox name="sure" value="yes">
                     Yes, cancel my tee time

@@ -458,16 +458,18 @@ function BookWithClub({
     >
       <Link href={`/courses/${c.slug}`} className="min-w-0">
         <span className="block font-medium">{c.name}</span>
-        <span className="block text-sm text-muted">{c.suburb}</span>
+        <span className="block text-sm text-muted">
+          {c.membersClub ? `${c.suburb} · Members' club, contact the club` : c.suburb}
+        </span>
       </Link>
       <a
         href={clubHref(c)}
         target="_blank"
         rel="noopener"
         className="shrink-0 text-sm font-semibold text-brand"
-        aria-label={`Check availability at ${c.name}`}
+        aria-label={`${c.membersClub ? "Contact" : "Check availability at"} ${c.name}`}
       >
-        Check availability
+        {c.membersClub ? "Contact the club" : "Check availability"}
       </a>
     </li>
   );
@@ -477,8 +479,8 @@ function BookWithClub({
         {clubsOnly ? "Book with the club" : "More courses: book with the club"}
       </h2>
       <p className="mt-1 text-sm text-muted">
-        BookOn can&apos;t show live times for these courses right now. Check what&apos;s free on
-        each club&apos;s own booking page.
+        BookOn can&apos;t show live times for these courses. Check what&apos;s free on each
+        club&apos;s own website or booking page.
       </p>
       <ul className="mt-3 rounded-xl border border-border">{courses.slice(0, SHOWN).map(row)}</ul>
       {courses.length > SHOWN && (

@@ -10,7 +10,13 @@ import {
   perthDate,
   teeName,
 } from "@bookon/core";
-import { listClubRates, teeBlocksBetween, teeBookingsForDay, waCalendar } from "@bookon/db";
+import {
+  listClubRates,
+  teeBlocksBetween,
+  teeBookingsForDay,
+  teeOwingCents,
+  waCalendar,
+} from "@bookon/db";
 import type { TeeBooking } from "@bookon/db";
 import { PageTitle, Pill, panel } from "@/components/admin/ui";
 import { PrintButton } from "@/components/print-button";
@@ -344,7 +350,14 @@ function Group({
       </span>
       {/* Paying online (Milestone 31). */}
       {b.status === "held" && <Pill tone="warn">Being paid for online</Pill>}
-      {b.status === "booked" && b.paidCents > 0 && (
+      {/* Split green fees (Milestone 32): reserved until it's all paid. */}
+      {b.status === "booked" && b.payBy && (
+        <Pill tone="warn">
+          Reserved · {formatPrice(b.appliedCents)} paid, {formatPrice(teeOwingCents(b))}{" "}
+          {b.cardDeclinedAt ? "owing, card declined" : "owing"}
+        </Pill>
+      )}
+      {b.status === "booked" && !b.payBy && b.paidCents > 0 && (
         <Pill tone="good">
           Paid online {formatPrice(b.paidCents)}
           {b.refundCents > 0 && `, ${formatPrice(b.refundCents)} refunded`}

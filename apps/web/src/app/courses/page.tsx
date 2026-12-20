@@ -72,6 +72,7 @@ export default async function CoursesPage() {
                     : `${c.holes} holes`,
               venue: c.kind !== "course",
               live: c.live,
+              membersClub: c.membersClub,
               area: c.area,
               areaName: areaName(c.area),
               latitude: c.latitude,

@@ -3,23 +3,37 @@
 import { useActionState, useState } from "react";
 // Only these modules: the rest of @bookon/core is server code.
 import { formatPrice } from "@bookon/core/money";
+import {
+  PAY_CHOICES,
+  bookerPayment,
+  laterChargeNote,
+  parseAmountCents,
+  type PayChoice,
+} from "@bookon/core/split-pay";
 import type { PlayerType } from "@bookon/core";
 import { Notice, primaryButton, textInput } from "@/components/ui";
 import { startBooking, type BookState } from "./actions";
 
-/** Who's playing, their details, and the total (Milestone 31). The server works the price out again. */
+/**
+ * Who's playing, their details, and the total (Milestone 31), and how to pay it: in full, the
+ * booker's share, or a custom amount, with partners paying the rest by link (Milestone 32). The
+ * server works the prices out again.
+ */
 export function BookingForm({
   hidden,
   players,
   prices,
   defaults,
   cancelNote,
+  splitDeadline,
 }: {
   hidden: Record<string, string>;
   players: number;
   prices: { player: PlayerType; name: string; cents: number }[];
   defaults: { name: string; email: string; phone: string };
   cancelNote: string;
+  /** When partners must pay by (ISO), or null if this time must be paid in full. */
+  splitDeadline: string | null;
 }) {
   const [state, action, pending] = useActionState<BookState, FormData>(startBooking, {
     problem: null,
@@ -28,6 +42,15 @@ export function BookingForm({
   const price = (t: PlayerType) => prices.find((p) => p.player === t)?.cents ?? 0;
   const total = types.reduce((n, t) => n + price(t), 0);
   const label = "mb-1.5 block text-sm font-medium";
+  const [choice, setChoice] = useState<PayChoice>("full");
+  const [custom, setCustom] = useState("");
+  const payNow = bookerPayment(splitDeadline ? choice : "full", {
+    totalCents: total,
+    bookerShareCents: price(types[0] ?? "adult"),
+    customCents: parseAmountCents(custom),
+  });
+  const nowCents = "cents" in payNow ? payNow.cents : null;
+  const splitting = splitDeadline !== null && nowCents !== null && nowCents < total;
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -143,13 +166,90 @@ export function BookingForm({
         <p className="mt-3 text-sm text-muted">{cancelNote}</p>
       </div>
 
+      {splitDeadline && (
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-2 text-lg font-semibold">How you&apos;ll pay</legend>
+          {PAY_CHOICES.map((c) => (
+            <label
+              key={c.value}
+              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border px-4 py-3 has-[:checked]:border-brand"
+            >
+              <input
+                type="radio"
+                name="pay"
+                value={c.value}
+                checked={choice === c.value}
+                onChange={() => setChoice(c.value)}
+                className="size-5 shrink-0 accent-brand"
+              />
+              <span className="flex-1 font-medium">{c.label}</span>
+              <span className="text-sm tabular-nums text-muted">
+                {c.value === "full"
+                  ? formatPrice(total)
+                  : c.value === "share"
+                    ? formatPrice(price(types[0] ?? "adult"))
+                    : "$1 or more"}
+              </span>
+            </label>
+          ))}
+          {choice === "custom" && (
+            <div>
+              <label htmlFor="amount" className={label}>
+                Amount to pay now
+              </label>
+              <input
+                id="amount"
+                name="amount"
+                inputMode="decimal"
+                placeholder="e.g. 50"
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+                className={textInput}
+              />
+            </div>
+          )}
+          {splitting && (
+            <div className="flex flex-col gap-3 rounded-xl border border-border p-4">
+              <p className="text-sm">
+                After you pay, you&apos;ll get a link to send your playing partners so they can pay
+                their share. We can email it to them too (optional):
+              </p>
+              {Array.from({ length: players - 1 }, (_, i) => (
+                <div key={i}>
+                  <label htmlFor={`partner-${i}`} className={label}>
+                    Player {i + 2}&apos;s email
+                  </label>
+                  <input
+                    id={`partner-${i}`}
+                    name="partnerEmail"
+                    type="email"
+                    autoComplete="off"
+                    className={textInput}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </fieldset>
+      )}
+
       {state.problem && <Notice tone="warning">{state.problem}</Notice>}
+      {splitting && nowCents !== null && (
+        <p className="rounded-xl border border-brand p-4 text-sm font-medium">
+          {laterChargeNote(new Date(splitDeadline), total - nowCents)}
+        </p>
+      )}
       <button type="submit" disabled={pending} className={primaryButton}>
-        {pending ? "Holding your time…" : `Pay ${formatPrice(total)}`}
+        {pending
+          ? "Holding your time…"
+          : nowCents === null
+            ? "Pay"
+            : `Pay ${formatPrice(nowCents)}`}
       </button>
       <p className="text-center text-xs text-muted">
-        We hold the time for 30 minutes while you pay. Payments are by Stripe. By paying you agree
-        to the club&apos;s cancellation rule above and BookOn&apos;s{" "}
+        We hold the time for 30 minutes while you pay. Payments are by Stripe (card, Apple Pay or
+        Google Pay). By paying you agree to the club&apos;s cancellation rule above
+        {splitting ? ", the later charge to your card," : ""} and BookOn&apos;s{" "}
         <a href="/terms" className="underline">
           terms
         </a>

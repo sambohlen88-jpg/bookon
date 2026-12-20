@@ -22,6 +22,8 @@ export default function robots(): MetadataRoute.Robots {
         "/admin",
         "/club/",
         "/entries/",
+        "/booking/",
+        "/pay/",
         "/matchplay/entry/",
         "/write",
       ],

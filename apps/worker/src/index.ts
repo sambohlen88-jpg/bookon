@@ -36,7 +36,13 @@ import {
   siteUrl,
   vapidKeys,
 } from "@bookon/email";
-import { paymentProvider, tidyEvents, tidyMatchplay, tidyTeeBookings } from "@bookon/payments";
+import {
+  paymentProvider,
+  settleSplitTeeBookings,
+  tidyEvents,
+  tidyMatchplay,
+  tidyTeeBookings,
+} from "@bookon/payments";
 import { sendAlertNotifications } from "./alerts";
 import { syncNewsletter } from "./newsletter";
 import { analyticsUpkeep } from "./analytics";
@@ -101,21 +107,23 @@ async function coursesToPoll(db: Database): Promise<PollableCourse[]> {
 }
 
 function report(results: PollResult[]) {
-  const paused = results.filter((r) => r.status === "skipped" && r.error?.endsWith("is paused"));
+  // Courses not read (MiClub paused, or no permission yet, Milestone 32): one line per reason.
+  const quiet = results.filter((r) => r.status === "skipped" && r.error);
   for (const r of results) {
-    if (paused.includes(r)) continue;
+    if (quiet.includes(r)) continue;
     const detail = r.status === "error" ? r.error : `${r.teeTimes} tee times`;
     console.log(`[worker] ${r.course}: ${r.status}${detail ? ` (${detail})` : ""}`);
   }
-  // MiClub is paused for now (docs/platforms.md): one line, not one per course.
-  if (paused.length > 0)
-    console.log(`[worker] ${paused.length} courses not read: ${paused[0]!.error}`);
+  for (const reason of new Set(quiet.map((r) => r.error!))) {
+    const n = quiet.filter((r) => r.error === reason).length;
+    console.log(`[worker] ${n} course${n === 1 ? "" : "s"} not read: ${reason}`);
+  }
 }
 
 async function pollOnce(client: HttpClient) {
   const courses = await coursesToPoll(handle.db);
   console.log(`[worker] polling ${courses.length} course(s)`);
-  report(await pollAll(handle.db, courses, client, { days }));
+  report(await pollAll(handle.db, courses, client, { days, site: siteUrl() }));
 }
 
 /** Never stops the worker: a problem here is logged and tried again next pass. */
@@ -173,6 +181,12 @@ async function bookingsOnce() {
     // Online tee bookings (Milestone 31): let go of spots held for golfers who didn't pay.
     const tee = await tidyTeeBookings(ctx);
     if (tee.released) console.log(`[tee] ${tee.released} unpaid holds let go`);
+    // Split green fees (Milestone 32): reminders, the deadline charge, declined cards.
+    const split = await settleSplitTeeBookings(ctx);
+    if (split.reminded || split.charged || split.declined || split.cancelled)
+      console.log(
+        `[tee] split bookings: ${split.reminded} reminded, ${split.charged} charged, ${split.declined} cards declined, ${split.cancelled} cancelled unpaid`,
+      );
   } catch (error) {
     console.error("[bookings] could not tidy event, match play and tee bookings", error);
   }

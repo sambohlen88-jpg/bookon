@@ -8,7 +8,16 @@ import {
   perthDate,
   teeName,
 } from "@bookon/core";
-import { refundableCents, teeBookingById, teeRefundsFor, teeSheetCourses } from "@bookon/db";
+import {
+  isReserved,
+  refundableCents,
+  teeBookingById,
+  teeBookingTotal,
+  teeOwingCents,
+  teePaymentsFor,
+  teeRefundsFor,
+  teeSheetCourses,
+} from "@bookon/db";
 import { PageTitle, Pill, panel } from "@/components/admin/ui";
 import { Checkbox, Field, fieldLabel } from "@/components/form";
 import { ActionForm } from "@/components/tee-sheet/action-form";
@@ -22,6 +31,7 @@ import {
   cancelAndRefund,
   cancelNoRefund,
   markCounterPaid,
+  markRestPaidAtCounter,
   refundPart,
   undoCounterPaid,
 } from "../../money-actions";
@@ -48,6 +58,12 @@ export default async function TeeBookingPage({
   const paidOnline = Boolean(booking.paymentId) && booking.paidCents > 0;
   const refunds = paidOnline ? await teeRefundsFor(db, booking.id) : [];
   const refundable = refundableCents(booking);
+  // Split green fees (Milestone 32): each payment, and what's still owing on a reserved booking.
+  const payments = paidOnline
+    ? (await teePaymentsFor(db, booking.id)).filter((p) => p.status === "paid")
+    : [];
+  const reserved = isReserved(booking);
+  const owing = teeOwingCents(booking);
   const checked = paidOnline ? await recentlyChecked() : true;
   const checkNote = !checked && (
     <p className="text-sm text-muted">
@@ -95,7 +111,15 @@ export default async function TeeBookingPage({
         .map((l) => `${l.count} × ${PLAYER_TYPE_NAME[l.player]} ${formatPrice(l.unitCents)}`)
         .join(", "),
     ]);
-  if (paidOnline)
+  if (paidOnline && (payments.length > 1 || reserved)) {
+    rows.push(["Total", formatPrice(teeBookingTotal(booking))]);
+    for (const p of payments)
+      rows.push([
+        "Paid",
+        `${formatPrice(p.amountCents)} by ${p.role === "partner" ? p.name : p.role === "card" ? `${booking.name}'s saved card` : booking.name}${p.paidAt ? `, ${formatPerthDay(perthDate(p.paidAt))}` : ""}${p.refundCents > 0 ? ` · ${formatPrice(p.refundCents)} refunded` : ""}`,
+      ]);
+    if (reserved) rows.push(["Owing", formatPrice(owing)]);
+  } else if (paidOnline)
     rows.push([
       "Paid",
       `${formatPrice(booking.paidCents)} online${booking.paidAt ? `, ${formatPerthDay(perthDate(booking.paidAt))}` : ""}${booking.refundCents > 0 ? ` · ${formatPrice(booking.refundCents)} refunded` : ""}`,
@@ -129,6 +153,15 @@ export default async function TeeBookingPage({
       {refunded && (
         <div className="mb-4">
           <Notice tone="info">Refunded. We&apos;ve emailed the golfer.</Notice>
+        </div>
+      )}
+      {reserved && (
+        <div className="mb-4">
+          <Notice tone="warning">
+            {booking.cardDeclinedAt
+              ? `Reserved: ${formatPrice(owing)} owing, card declined. The golfer has until ${formatPerthDay(perthDate(booking.payBy!))} at ${formatPerthTime(booking.payBy!)} to pay, then BookOn cancels it and refunds everyone who paid.`
+              : `Reserved: the group is splitting the green fees. ${formatPrice(owing)} is still owing. Whatever isn't paid by ${formatPerthDay(perthDate(booking.payBy!))} at ${formatPerthTime(booking.payBy!)} goes on the golfer's card.`}
+          </Notice>
         </div>
       )}
       {booking.status === "held" && (
@@ -182,6 +215,14 @@ export default async function TeeBookingPage({
                 {hidden}
                 <button type="submit" className={primaryButton}>
                   Check in
+                </button>
+              </form>
+            )}
+            {reserved && (
+              <form action={markRestPaidAtCounter}>
+                {hidden}
+                <button type="submit" className={secondaryButton}>
+                  Paid at the counter for the rest ({formatPrice(owing)})
                 </button>
               </form>
             )}

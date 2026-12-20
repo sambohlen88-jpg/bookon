@@ -90,7 +90,7 @@ describe("pollCourse", () => {
 describe("pollAll", () => {
   it("counts each course's own requests when polling in parallel", async () => {
     const hamersleyCourse = (await findCourseBySlug(handle.db, "hamersley"))!;
-    const collier = (await findCourseBySlug(handle.db, "collier-park"))!;
+    const collier = { ...(await findCourseBySlug(handle.db, "collier-park"))!, readTimes: true };
     await pollAll(handle.db, [collier, hamersleyCourse], new FixtureHttp(), {
       now,
       days: 1,
@@ -102,7 +102,7 @@ describe("pollAll", () => {
 
   it("keeps going when one course fails", async () => {
     const hamersleyCourse = (await findCourseBySlug(handle.db, "hamersley"))!;
-    const collier = (await findCourseBySlug(handle.db, "collier-park"))!;
+    const collier = { ...(await findCourseBySlug(handle.db, "collier-park"))!, readTimes: true };
     const results = await pollAll(handle.db, [collier, hamersleyCourse], new FixtureHttp(), {
       now,
       days: 1,
@@ -114,9 +114,9 @@ describe("pollAll", () => {
     ]);
   });
 
-  it("doesn't read MiClub while it's paused (27 October 2026)", async () => {
+  it("doesn't read MiClub while it's paused (27 October 2026), even with permission", async () => {
     const hamersleyCourse = (await findCourseBySlug(handle.db, "hamersley"))!;
-    const collier = (await findCourseBySlug(handle.db, "collier-park"))!;
+    const collier = { ...(await findCourseBySlug(handle.db, "collier-park"))!, readTimes: true };
     const http = new FixtureHttp();
     const results = await pollAll(handle.db, [collier, hamersleyCourse], http, { now, days: 1 });
     expect(results.map((r) => [r.course, r.status])).toEqual([
@@ -124,5 +124,24 @@ describe("pollAll", () => {
       ["hamersley", "ok"],
     ]);
     expect(http.requestCount).toBe(1);
+  });
+
+  it("doesn't read a club's site without its permission (Milestone 32)", async () => {
+    const hamersleyCourse = (await findCourseBySlug(handle.db, "hamersley"))!;
+    expect(hamersleyCourse.readTimes).toBe(true);
+    const http = new FixtureHttp();
+    const results = await pollAll(handle.db, [{ ...hamersleyCourse, readTimes: false }], http, {
+      now,
+      days: 1,
+    });
+    expect(results).toEqual([
+      {
+        course: "hamersley",
+        status: "skipped",
+        teeTimes: 0,
+        error: "no permission to read its tee times",
+      },
+    ]);
+    expect(http.requestCount).toBe(0);
   });
 });

@@ -101,6 +101,15 @@ export const courses = pgTable("courses", {
   bookingUrl: text("booking_url").notNull(),
   /** Feature flag: switches the course off everywhere at once. */
   enabled: boolean("enabled").notNull().default(false),
+  /**
+   * Milestone 32: the club has agreed to BookOn reading its tee times. Off, the course shows a
+   * link to the club's website only. It never overrides PAUSED_PLATFORMS in packages/core.
+   */
+  readTimes: boolean("read_times").notNull().default(false),
+  /** Milestone 32: the club runs on BookOn's tee sheet, so its times come from there. */
+  bookonBooking: boolean("bookon_booking").notNull().default(false),
+  /** Milestone 32: a private members' club. Listed with "Members' club, contact the club". */
+  membersClub: boolean("members_club").notNull().default(false),
   /** How far ahead the club releases tee times. We never poll past this. */
   bookingWindowDays: smallint("booking_window_days").notNull().default(7),
   /** Typical adult 18 hole fee, for the club report's estimated value. Only where verified. */
@@ -1304,14 +1313,80 @@ export const teeBookings = pgTable(
     /** Staff ticked "Paid at the counter" (a phone booking or walk-in). No money moves in BookOn. */
     counterPaidAt: timestamp("counter_paid_at", { withTimezone: true }),
     counterPaidBy: text("counter_paid_by"),
+    /* Splitting the green fees (Milestone 32). */
+    /**
+     * Set while the booking is reserved: on the sheet but not fully paid. Partners pay by then,
+     * or the rest goes on the booker's card. Cleared once it's paid (confirmed).
+     */
+    payBy: timestamp("pay_by", { withTimezone: true }),
+    /** Green fees counted towards the booking: what was paid, less anything over the total. */
+    appliedCents: integer("applied_cents").notNull().default(0),
+    /** The playing partners' link to pay their share. */
+    shareToken: text("share_token").unique(),
+    /** Partners the booker asked us to email the link to. */
+    partnerEmails: jsonb("partner_emails").$type<string[]>().notNull().default([]),
+    /** The booker's card, kept for this booking only, to charge whatever's left at the deadline. */
+    cardCustomerId: text("card_customer_id"),
+    cardId: text("card_id"),
+    remindedAt: timestamp("reminded_at", { withTimezone: true }),
+    /** The card was declined at the deadline; `payBy` then gives the booker 12 more hours. */
+    cardDeclinedAt: timestamp("card_declined_at", { withTimezone: true }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   },
   (t) => [
     index("tee_bookings_course_date_idx").on(t.courseId, t.playDate),
+    index("tee_bookings_pay_by_idx").on(t.payBy),
     index("tee_bookings_club_paid_idx").on(t.clubId, t.paidAt),
     index("tee_bookings_user_idx").on(t.userId),
     check("tee_bookings_refund_check", sql`${t.refundCents} between 0 and ${t.paidCents}`),
     check("tee_bookings_players_check", sql`${t.players} between 1 and 5`),
     check("tee_bookings_holes_check", sql`${t.holes} in (9, 18)`),
+  ],
+);
+
+/**
+ * Each card payment towards an online tee booking (Milestone 32): the booker's, each playing
+ * partner's, and the charge to the booker's saved card at the deadline. Reports count each on
+ * the day it was paid.
+ */
+export const teePayments = pgTable(
+  "tee_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => teeBookings.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** booker: the first payment. partner: by the share link. card: the booker's saved card. */
+    role: text("role", { enum: ["booker", "partner", "card"] }).notNull(),
+    name: text("name").notNull(),
+    email: text("email"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    /** checkout: waiting on the card. paid: money taken. abandoned: never paid. */
+    status: text("status", { enum: ["checkout", "paid", "abandoned"] })
+      .notNull()
+      .default("checkout"),
+    amountCents: integer("amount_cents").notNull(),
+    /** How much of it counted towards the booking; the rest was given straight back. */
+    appliedCents: integer("applied_cents").notNull().default(0),
+    refundCents: integer("refund_cents").notNull().default(0),
+    provider: text("provider", { enum: ["stripe", "practice"] }).notNull(),
+    checkoutId: text("checkout_id").unique(),
+    paymentId: text("payment_id"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("tee_payments_booking_idx").on(t.bookingId),
+    index("tee_payments_club_paid_idx").on(t.clubId, t.paidAt),
+    check("tee_payments_amount_check", sql`${t.amountCents} > 0`),
+    check(
+      "tee_payments_refund_check",
+      sql`${t.refundCents} between 0 and ${t.amountCents} and ${t.appliedCents} between 0 and ${t.amountCents}`,
+    ),
   ],
 );
 
@@ -1330,6 +1405,8 @@ export const teeRefunds = pgTable(
     reason: text("reason").notNull(),
     /** The golfer ("golfer"), or the staff member's email. */
     by: text("by").notNull(),
+    /** The payment it came off (Milestone 32). */
+    paymentRowId: uuid("payment_row_id").references(() => teePayments.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [

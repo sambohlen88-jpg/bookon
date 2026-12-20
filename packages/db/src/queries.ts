@@ -7,6 +7,10 @@ export type CourseRow = typeof courses.$inferSelect;
 
 export interface PollableCourse extends Course {
   bookingWindowDays: number;
+  /** Milestone 32: the club agreed to BookOn reading its times. */
+  readTimes: boolean;
+  /** Milestone 32: the club runs on BookOn's tee sheet. */
+  bookonBooking: boolean;
 }
 
 export function toCourse(row: CourseRow): PollableCourse {
@@ -27,6 +31,8 @@ export function toCourse(row: CourseRow): PollableCourse {
     enabled: row.enabled,
     notes: row.notes,
     bookingWindowDays: row.bookingWindowDays,
+    readTimes: row.readTimes,
+    bookonBooking: row.bookonBooking,
   };
 }
 

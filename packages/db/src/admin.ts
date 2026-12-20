@@ -21,6 +21,7 @@ import {
   clubs,
   courses,
   fetchRuns,
+  teeSheets,
 } from "./schema";
 import { checkProblem, type CheckProblem } from "./search";
 
@@ -41,7 +42,7 @@ export const MAX_CLUB_LOGIN_PHOTOS = 20;
  * (docs/platforms.md). A course on any other platform can be listed but not
  * switched on.
  */
-export const READABLE_PLATFORMS = ["miclub", "quick18"] as const;
+export const READABLE_PLATFORMS = ["miclub", "quick18", "ygb"] as const;
 
 export interface Actor {
   email: string;
@@ -517,6 +518,8 @@ export interface CourseEdit {
   notes: string | null;
   platform: Course["platform"];
   platformConfig: Record<string, unknown>;
+  /** Milestone 32: a private members' club. */
+  membersClub: boolean;
 }
 
 /** Edit a course, recording which fields changed. */
@@ -548,6 +551,68 @@ export async function updateCourse(
   );
 }
 
+export interface NewCourse {
+  /** The club's name; a new club is made for it. */
+  clubName: string;
+  name: string;
+  suburb: string;
+  area: string | null;
+  holes: number;
+  kind: "course" | "simulator" | "range";
+  websiteUrl: string;
+  bookingUrl: string;
+  membersClub: boolean;
+  notes: string | null;
+}
+
+/**
+ * Milestone 32: add a course to the directory by hand, with a club of its own. It starts off
+ * the site, with no permission to read its times, so the admin checks it before switching it on.
+ */
+export async function addDirectoryCourse(
+  db: Database,
+  input: NewCourse,
+  actor: Actor,
+  now: Date,
+): Promise<{ slug: string }> {
+  const clubSlug = await freeSlug(db, clubs, slugify(input.clubName));
+  const slug = await freeSlug(db, courses, slugify(input.name));
+  const [club] = await db
+    .insert(clubs)
+    .values({ name: input.clubName, slug: clubSlug })
+    .returning({ id: clubs.id });
+  const [course] = await db
+    .insert(courses)
+    .values({
+      clubId: club!.id,
+      name: input.name,
+      slug,
+      suburb: input.suburb,
+      area: input.area,
+      holes: input.holes,
+      kind: input.kind,
+      platform: "manual",
+      websiteUrl: input.websiteUrl,
+      bookingUrl: input.bookingUrl || input.websiteUrl,
+      membersClub: input.membersClub,
+      notes: input.notes,
+      enabled: false,
+    })
+    .returning({ id: courses.id });
+  await logChange(
+    db,
+    actor,
+    {
+      action: "Added course",
+      clubId: club!.id,
+      courseId: course!.id,
+      details: { name: input.name },
+    },
+    now,
+  );
+  return { slug };
+}
+
 /** Whether the worker has ever read this course's booking page successfully. */
 export async function hasSuccessfulCheck(db: Database, courseId: string): Promise<boolean> {
   const [row] = await db
@@ -557,19 +622,13 @@ export async function hasSuccessfulCheck(db: Database, courseId: string): Promis
   return Boolean(row?.at);
 }
 
-/** Why a course can't be switched on, or null when it can. */
-export function cannotSwitchOn(course: Course, checkedOk = true): string | null {
-  if (!(READABLE_PLATFORMS as readonly string[]).includes(course.platform)) {
-    return course.platform === "chronogolf"
-      ? "BookOn can't read Chronogolf booking pages yet."
-      : "BookOn can only read MiClub and Quick18 booking pages.";
-  }
-  if (Object.keys(course.platformConfig).length === 0) {
-    return "Fill in the booking system settings first, then test the course with the worker.";
-  }
-  if (!checkedOk) {
-    return `Test the course with the worker first, so we know BookOn can read its booking page: pnpm --filter @bookon/worker poll -- --course ${course.slug} --days 2`;
-  }
+/**
+ * Why a course can't be on the site, or null when it can. Since Milestone 32 every Perth course
+ * can be listed with a link to the club's website; live times need the switches below.
+ */
+export function cannotSwitchOn(course: Pick<Course, "websiteUrl" | "bookingUrl">): string | null {
+  if (!course.websiteUrl.trim() && !course.bookingUrl.trim())
+    return "Add the club's website or booking page first, so golfers have somewhere to go.";
   return null;
 }
 
@@ -581,7 +640,7 @@ export async function setCourseEnabled(
   now: Date,
 ): Promise<{ ok: true } | { error: string }> {
   if (enabled) {
-    const reason = cannotSwitchOn(course, await hasSuccessfulCheck(db, course.id));
+    const reason = cannotSwitchOn(course);
     if (reason) return { error: reason };
   }
   await db.update(courses).set({ enabled, updatedAt: now }).where(eq(courses.id, course.id));
@@ -590,6 +649,94 @@ export async function setCourseEnabled(
     actor,
     {
       action: enabled ? "Switched course on" : "Switched course off",
+      clubId: course.clubId,
+      courseId: course.id,
+    },
+    now,
+  );
+  return { ok: true };
+}
+
+/**
+ * Milestone 32: why BookOn can't be given permission to read a course's tee times, or null.
+ * A paused platform (MiClub) can still be given permission, for when it's unpaused; the worker
+ * won't read it while it's paused.
+ */
+export function cannotReadTimes(
+  course: Pick<Course, "platform" | "platformConfig">,
+): string | null {
+  if (!(READABLE_PLATFORMS as readonly string[]).includes(course.platform)) {
+    return course.platform === "chronogolf"
+      ? "BookOn can't read Chronogolf booking pages yet."
+      : "Pick the club's booking system first: BookOn reads MiClub, Quick18 and Your Golf Booking.";
+  }
+  if (Object.keys(course.platformConfig).length === 0)
+    return "Fill in the booking system settings first, then test the course with the worker.";
+  return null;
+}
+
+/** Milestone 32: switch "Permission to read their tee times" on or off. */
+export async function setCourseReadTimes(
+  db: Database,
+  course: Course,
+  on: boolean,
+  actor: Actor,
+  now: Date,
+): Promise<{ ok: true } | { error: string }> {
+  if (on) {
+    const reason = cannotReadTimes(course);
+    if (reason) return { error: reason };
+  }
+  await db.update(courses).set({ readTimes: on, updatedAt: now }).where(eq(courses.id, course.id));
+  await logChange(
+    db,
+    actor,
+    {
+      action: on ? "Allowed reading tee times" : "Stopped reading tee times",
+      clubId: course.clubId,
+      courseId: course.id,
+    },
+    now,
+  );
+  return { ok: true };
+}
+
+/** Milestone 32: why a course can't take bookings through BookOn yet, or null. */
+export async function cannotBookOnBookOn(db: Database, course: Course): Promise<string | null> {
+  if ((course.kind ?? "course") !== "course")
+    return "Only golf courses can use BookOn's tee sheet.";
+  const [club] = await db.select().from(clubs).where(eq(clubs.id, course.clubId));
+  if (!club?.onlineBooking)
+    return `${club?.name ?? "The club"} hasn't turned on online booking yet. Its owner does that in the club area (Online booking), after setting up payments.`;
+  const [sheet] = await db
+    .select({ courseId: teeSheets.courseId })
+    .from(teeSheets)
+    .where(eq(teeSheets.courseId, course.id));
+  if (!sheet) return "Set up this course's tee sheet first (club area, Tee sheet, Setup).";
+  return null;
+}
+
+/** Milestone 32: switch "Booking available through BookOn" on or off. */
+export async function setCourseBookonBooking(
+  db: Database,
+  course: Course,
+  on: boolean,
+  actor: Actor,
+  now: Date,
+): Promise<{ ok: true } | { error: string }> {
+  if (on) {
+    const reason = await cannotBookOnBookOn(db, course);
+    if (reason) return { error: reason };
+  }
+  await db
+    .update(courses)
+    .set({ bookonBooking: on, updatedAt: now })
+    .where(eq(courses.id, course.id));
+  await logChange(
+    db,
+    actor,
+    {
+      action: on ? "Turned on booking through BookOn" : "Turned off booking through BookOn",
       clubId: course.clubId,
       courseId: course.id,
     },

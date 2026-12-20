@@ -1,12 +1,13 @@
 "use server";
 
 import { notFound, redirect } from "next/navigation";
-import { setCounterPaid, teeBookingById } from "@bookon/db";
+import { confirmReservedTeeBooking, setCounterPaid, teeBookingById } from "@bookon/db";
 import {
   BookingProblem,
   PaymentError,
   cancelTeeBookingByClub,
   partRefundTeeBooking,
+  teeBookingPaidAtCounter,
 } from "@bookon/payments";
 import type { FormProblem } from "@/components/tee-sheet/action-form";
 import { recentlyChecked, requireClub } from "@/lib/access";
@@ -115,5 +116,20 @@ export async function markCounterPaid(form: FormData) {
 export async function undoCounterPaid(form: FormData) {
   const { booking, page, actor } = await teamBooking(form);
   await setCounterPaid(getDb(), booking.id, false, actor, new Date());
+  redirect(page);
+}
+
+/**
+ * A reserved split booking (Milestone 32): the golfer paid what was owing at the pro shop. That
+ * confirms it, and the saved card is let go. No money moves in BookOn.
+ */
+export async function markRestPaidAtCounter(form: FormData) {
+  const { booking, page, actor } = await teamBooking(form);
+  const ctx = await paymentContext();
+  if (ctx) await teeBookingPaidAtCounter(ctx, booking, true, actor);
+  else {
+    await setCounterPaid(getDb(), booking.id, true, actor, new Date());
+    await confirmReservedTeeBooking(getDb(), booking.id, new Date());
+  }
   redirect(page);
 }

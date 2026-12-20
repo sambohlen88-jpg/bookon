@@ -5,6 +5,7 @@ import {
   formatPerthDay,
   PLAYER_TYPE_NAME,
   formatPerthTime,
+  canSplit,
   freeCancelUntil,
   perthDate,
   perthToUtc,
@@ -106,6 +107,7 @@ export default async function BookTime({
                   phone: user?.phone ? formatAuPhone(user.phone) : "",
                 }}
                 cancelNote={cancelNote}
+                splitDeadline={canSplit(search.players, until, now) ? until.toISOString() : null}
               />
             </div>
             {!user && (

@@ -1,0 +1,13 @@
+{
+  "id": "pi_3Qcardrest",
+  "object": "payment_intent",
+  "amount": 7100,
+  "amount_received": 7100,
+  "capture_method": "automatic",
+  "currency": "aud",
+  "customer": "cus_Qrobin",
+  "payment_method": "pm_1Qrobincard",
+  "status": "succeeded",
+  "transfer_data": { "destination": "acct_1Qsample" },
+  "metadata": { "payment": "card-payment-row-id" }
+}

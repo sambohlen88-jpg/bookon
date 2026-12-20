@@ -1,0 +1,7 @@
+{
+  "error": {
+    "type": "invalid_request_error",
+    "code": "payment_method_unexpected_state",
+    "message": "The payment method you provided is not attached to a customer so detachment is impossible."
+  }
+}

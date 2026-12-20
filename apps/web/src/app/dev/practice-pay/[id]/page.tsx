@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { formatPerthDay, formatPerthTime, formatPrice, perthDate } from "@bookon/core";
+import {
+  formatPerthDay,
+  formatPerthTime,
+  formatPrice,
+  laterChargeNote,
+  perthDate,
+} from "@bookon/core";
 import {
   compById,
   entryById,
@@ -9,6 +15,7 @@ import {
   mpEntryById,
   teeBookingById,
   teeBookingTotal,
+  teePaymentById,
 } from "@bookon/db";
 import { practicePay, practiceLeave } from "@/app/dev/practice-pay/[id]/actions";
 import { SiteHeader } from "@/components/site-header";
@@ -67,12 +74,28 @@ export default async function PracticePayPage({ params }: { params: Promise<{ id
         </div>
         {open ? (
           <div className="mt-6 flex flex-col gap-3">
+            {checkout.saveCardNote && (
+              <p className="rounded-xl border border-brand p-4 text-sm font-medium">
+                {checkout.saveCardNote}
+              </p>
+            )}
             <form action={practicePay}>
               <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="card" value="ok" />
               <button type="submit" className={`${primaryButton} w-full`}>
                 Pay {formatPrice(checkout.totalCents)} (practice)
               </button>
             </form>
+            {checkout.saveCardNote && (
+              // Milestone 32: try what happens when the card is declined at the deadline.
+              <form action={practicePay}>
+                <input type="hidden" name="id" value={id} />
+                <input type="hidden" name="card" value="declined" />
+                <button type="submit" className={`${secondaryButton} w-full`}>
+                  Pay with a card that&apos;s declined later (practice)
+                </button>
+              </form>
+            )}
             <form action={practiceLeave}>
               <input type="hidden" name="id" value={id} />
               <button type="submit" className={`${secondaryButton} w-full`}>
@@ -103,6 +126,8 @@ async function practiceCheckout(
   totalCents: number;
   status: string;
   expiresAt: Date | null;
+  /** Milestone 32: the booker agreeing to the rest going on their card later. */
+  saveCardNote?: string | null;
 } | null> {
   const entry = await entryById(db, id);
   if (entry) {
@@ -119,7 +144,29 @@ async function practiceCheckout(
       expiresAt: entry.checkoutExpiresAt,
     };
   }
-  // A tee time on a club's own page (Milestone 31): green fees only, no BookOn fee.
+  // A payment towards a tee time on a club's own page (Milestones 31 and 32): green fees only.
+  const payment = await teePaymentById(db, id);
+  const booking = payment ? await teeBookingById(db, payment.bookingId) : null;
+  if (payment && booking) {
+    const total = teeBookingTotal(booking);
+    const split = payment.role === "booker" && booking.payBy !== null;
+    return {
+      title: payment.role === "partner" ? `Tee time booked by ${booking.name}` : "Tee time",
+      startTime: booking.startTime,
+      item:
+        payment.role === "partner"
+          ? "Your share of the green fees"
+          : split
+            ? `Green fees, your part of ${formatPrice(total)}`
+            : `Green fees, ${booking.players} ${booking.players === 1 ? "player" : "players"}`,
+      itemCents: payment.amountCents,
+      feeCents: 0,
+      totalCents: payment.amountCents,
+      status: payment.status,
+      expiresAt: payment.expiresAt,
+      saveCardNote: split ? laterChargeNote(booking.payBy!, total - payment.amountCents) : null,
+    };
+  }
   const tee = await teeBookingById(db, id);
   if (tee?.source === "online") {
     const total = teeBookingTotal(tee);

@@ -1,0 +1,15 @@
+{
+  "error": {
+    "type": "card_error",
+    "code": "card_declined",
+    "decline_code": "insufficient_funds",
+    "message": "Your card has insufficient funds.",
+    "payment_intent": {
+      "id": "pi_3Qdeclined",
+      "object": "payment_intent",
+      "amount": 7100,
+      "currency": "aud",
+      "status": "requires_payment_method"
+    }
+  }
+}

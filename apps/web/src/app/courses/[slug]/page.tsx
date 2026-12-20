@@ -144,6 +144,13 @@ export default async function CoursePage({
     url: course.bookingUrl,
     source: "directory",
   });
+  // Milestone 32: Perth courses BookOn only lists. Their link goes to the club's website.
+  const listingOnly = !live && course.bookingUrl === course.websiteUrl;
+  const clubButton = course.membersClub
+    ? "Contact the club"
+    : listingOnly
+      ? "Check times on the club's website"
+      : `Check availability at ${shortCourseName(course.name)}`;
   const club = profile.club;
   const address = club?.street
     ? `${club.street}, ${club.suburb} ${club.state ?? "WA"} ${club.postcode ?? ""}`.trim()
@@ -248,8 +255,11 @@ export default async function CoursePage({
                   Tee times
                 </h2>
                 <p className="mt-2 text-muted">
-                  BookOn can&apos;t show live tee times for {course.name} right now. Check
-                  what&apos;s free and book on the club&apos;s own booking page.
+                  {course.membersClub
+                    ? `${course.name} is a members' club. Contact the club to ask about playing as a guest.`
+                    : listingOnly
+                      ? `Check what's free and book on ${course.name}'s own website.`
+                      : `BookOn can't show live tee times for ${course.name} right now. Check what's free and book on the club's own booking page.`}
                 </p>
                 <a
                   href={clubLink}
@@ -257,7 +267,7 @@ export default async function CoursePage({
                   rel="noopener"
                   className={`${primaryButton} mt-4 text-center`}
                 >
-                  Check availability at {shortCourseName(course.name)}
+                  {clubButton}
                 </a>
               </section>
             )}
@@ -398,7 +408,7 @@ export default async function CoursePage({
                 </>
               ) : (
                 <a href={clubLink} target="_blank" rel="noopener" className={primaryButton}>
-                  Check availability
+                  {clubButton}
                 </a>
               )}
               {venue || !live ? null : user ? (
@@ -448,7 +458,9 @@ export default async function CoursePage({
               <p className="text-sm text-muted">
                 {venue
                   ? `BookOn shows bays up to ${course.bookingWindowDays} days ahead. You book and pay with the venue.`
-                  : `${course.name} releases tee times up to ${course.bookingWindowDays} days ahead. You book and pay with the club.`}
+                  : listingOnly
+                    ? "You book and pay with the club."
+                    : `${course.name} releases tee times up to ${course.bookingWindowDays} days ahead. You book and pay with the club.`}
               </p>
             </div>
           </aside>

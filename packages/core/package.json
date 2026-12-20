@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./areas": "./src/areas.ts",
     "./money": "./src/money.ts",
+    "./split-pay": "./src/split-pay.ts",
     "./ratings": "./src/ratings.ts",
     "./sorting": "./src/sorting.ts",
     "./analytics": "./src/analytics.ts",

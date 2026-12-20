@@ -95,14 +95,49 @@ function contactLine(where: TeeWhere): string | null {
     : null;
 }
 
-/** To the golfer, once they've paid. */
+/** Milestone 32: a booking that isn't fully paid yet. */
+export interface TeeSplit {
+  owingCents: number;
+  payBy: Date;
+  /** The partners' link to pay their share. */
+  shareLink: string;
+}
+
+/** To the golfer, once they've paid (in full, or their part of a split booking). */
 export function teeBookedEmail(input: {
   booking: Booking;
   where: TeeWhere;
   manageLink: string;
   now: Date;
+  split?: TeeSplit | null;
 }): EmailMessage {
-  const { booking, where } = input;
+  const { booking, where, split } = input;
+  if (split)
+    return message({
+      to: booking.email!,
+      subject: `Reserved: ${place(where)}, ${teeWhen(booking.startTime)}`,
+      greeting: `Hi ${booking.name},`,
+      paragraphs: [
+        `Your tee time at ${place(where)} is reserved. Send your playing partners the link below so they can pay their share.`,
+        `${formatPrice(split.owingCents)} is still to pay. If it isn't paid by ${teeWhen(split.payBy)}, we'll charge the rest to your card, as you agreed when you paid.`,
+      ],
+      details: [
+        ["When", teeWhen(booking.startTime)],
+        ["Where", place(where)],
+        ["Holes", String(booking.holes)],
+        ["Players", describePlayers(booking.priceLines ?? [])],
+        ["Green fees", priceDetail(booking.priceLines ?? [])],
+        ["You paid", formatPrice(booking.paidCents)],
+        ["Still to pay", formatPrice(split.owingCents)],
+      ],
+      link: { href: split.shareLink, label: "Link for your playing partners" },
+      links: [{ href: input.manageLink, label: "See or cancel your booking" }],
+      after: [
+        cancelRule(booking, input.now),
+        contactLine(where),
+        `Everyone pays ${where.clubName} directly. BookOn doesn't add a fee to bookings on the club's own page.`,
+      ],
+    });
   return message({
     to: booking.email!,
     subject: `You're booked: ${place(where)}, ${teeWhen(booking.startTime)}`,
@@ -140,13 +175,20 @@ export function teeBookedClubEmail(input: {
   booking: Booking;
   where: TeeWhere;
   sheetLink: string;
+  /** Milestone 32: what's still to pay on a reserved booking. */
+  owingCents?: number;
 }): EmailMessage {
   const { booking, where } = input;
+  const owing = input.owingCents ?? 0;
   return message({
     to: input.to,
     subject: `Online booking: ${teeWhen(booking.startTime)}, ${booking.players} ${booking.players === 1 ? "player" : "players"}`,
     greeting: "Hello,",
-    paragraphs: [`A golfer booked and paid online for ${place(where)}. It's on your tee sheet.`],
+    paragraphs: [
+      owing > 0
+        ? `A golfer booked online for ${place(where)} and is splitting the green fees with their group. It's on your tee sheet as reserved, with ${formatPrice(owing)} still to pay. Whatever isn't paid by your free cancellation time goes on their card.`
+        : `A golfer booked and paid online for ${place(where)}. It's on your tee sheet.`,
+    ],
     details: [
       ["When", teeWhen(booking.startTime)],
       ["Name", booking.name],
@@ -246,5 +288,219 @@ export function teeLatePaymentEmail(input: {
       `Your payment came through after we'd let your tee time at ${place(where)} go, and it's been taken since. We've refunded ${formatPrice(booking.paidCents)} in full. Sorry about that.`,
     ],
     link: { href: input.bookAgainLink, label: "Find another time" },
+  });
+}
+
+/* Splitting the green fees (Milestone 32). */
+
+/** To each playing partner the booker named: pay your share. */
+export function teeShareInviteEmail(input: {
+  to: string;
+  booking: Booking;
+  where: TeeWhere;
+  split: TeeSplit;
+}): EmailMessage {
+  const { booking, where, split } = input;
+  return message({
+    to: input.to,
+    subject: `${booking.name} booked golf: pay your share by ${teeWhen(split.payBy)}`,
+    greeting: "Hi,",
+    paragraphs: [
+      `${booking.name} has booked a tee time at ${place(where)} for ${teeWhen(booking.startTime)} and asked you to pay your share of the green fees.`,
+      `${formatPrice(split.owingCents)} is still to pay for the group. Pay by ${teeWhen(split.payBy)}.`,
+    ],
+    details: [
+      ["When", teeWhen(booking.startTime)],
+      ["Where", place(where)],
+      ["Holes", String(booking.holes)],
+      ["Green fees", priceDetail(booking.priceLines ?? [])],
+    ],
+    link: { href: split.shareLink, label: "Pay your share" },
+    after: [
+      `You pay ${where.clubName} directly, by card, Apple Pay or Google Pay.`,
+      "You got this email because the person who booked gave us your address. We won't email you about anything else.",
+    ],
+  });
+}
+
+/** A receipt for a playing partner's payment. */
+export function teeSharePaidEmail(input: {
+  to: string;
+  name: string;
+  booking: Booking;
+  where: TeeWhere;
+  amountCents: number;
+  refundedCents: number;
+  owingCents: number;
+}): EmailMessage {
+  const { booking, where } = input;
+  const kept = input.amountCents - input.refundedCents;
+  return message({
+    to: input.to,
+    subject: `Paid: ${formatPrice(kept)} towards golf at ${place(where)}`,
+    greeting: `Hi ${input.name},`,
+    paragraphs: [
+      kept > 0
+        ? `Thanks, you've paid ${formatPrice(kept)} towards ${booking.name}'s tee time at ${place(where)} on ${teeWhen(booking.startTime)}.`
+        : `The tee time at ${place(where)} on ${teeWhen(booking.startTime)} didn't need your payment.`,
+      input.refundedCents > 0
+        ? `It was already paid, so we've given back ${formatPrice(input.refundedCents)}. It usually shows on your card within 5 to 10 business days.`
+        : null,
+      input.owingCents > 0
+        ? `${formatPrice(input.owingCents)} is still to pay for the group.`
+        : "The booking is now fully paid. See you on the tee.",
+    ],
+    after: [contactLine(where)],
+  });
+}
+
+/** The day before the deadline, to the booker and the partners they named. */
+export function teeSplitReminderEmail(input: {
+  to: string;
+  booker: boolean;
+  booking: Booking;
+  where: TeeWhere;
+  split: TeeSplit;
+}): EmailMessage {
+  const { booking, where, split } = input;
+  return message({
+    to: input.to,
+    subject: `${formatPrice(split.owingCents)} to pay by ${teeWhen(split.payBy)}: golf at ${place(where)}`,
+    greeting: input.booker ? `Hi ${booking.name},` : "Hi,",
+    paragraphs: [
+      `${formatPrice(split.owingCents)} is still to pay for the tee time at ${place(where)} on ${teeWhen(booking.startTime)}.`,
+      input.booker
+        ? `If it isn't paid by ${teeWhen(split.payBy)}, we'll charge the rest to your card. Nudge your playing partners with the link below.`
+        : `Please pay your share by ${teeWhen(split.payBy)}. After that, ${booking.name}'s card is charged for what's left.`,
+    ],
+    link: {
+      href: split.shareLink,
+      label: input.booker ? "Link for your playing partners" : "Pay your share",
+    },
+    after: [contactLine(where)],
+  });
+}
+
+/** To the booker, once a split booking is fully paid. */
+export function teeConfirmedEmail(input: {
+  booking: Booking;
+  where: TeeWhere;
+  manageLink: string;
+  /** What went on their saved card, if anything. */
+  chargedCents: number;
+}): EmailMessage {
+  const { booking, where } = input;
+  return message({
+    to: booking.email!,
+    subject: `Confirmed: ${place(where)}, ${teeWhen(booking.startTime)}`,
+    greeting: `Hi ${booking.name},`,
+    paragraphs: [
+      input.chargedCents > 0
+        ? `We've charged the rest, ${formatPrice(input.chargedCents)}, to your card, so your tee time at ${place(where)} on ${teeWhen(booking.startTime)} is confirmed.`
+        : `Everyone's paid, so your tee time at ${place(where)} on ${teeWhen(booking.startTime)} is confirmed.`,
+      "We've removed your saved card from this booking.",
+    ],
+    link: { href: input.manageLink, label: "See your booking" },
+    links: [
+      { href: `${input.manageLink}/calendar.ics`, label: "Add to Apple or Outlook calendar" },
+      {
+        href: googleCalendarEventLink(teeCalendarEvent(booking, where, input.manageLink)),
+        label: "Add to Google Calendar",
+      },
+    ],
+    after: ["Please arrive 15 minutes early and check in at the pro shop.", contactLine(where)],
+  });
+}
+
+/** To the booker, when their card is declined at the deadline. */
+export function teeCardDeclinedEmail(input: {
+  booking: Booking;
+  where: TeeWhere;
+  payLink: string;
+  owingCents: number;
+  payBy: Date;
+}): EmailMessage {
+  const { booking, where } = input;
+  return message({
+    to: booking.email!,
+    subject: `Action needed: ${formatPrice(input.owingCents)} to pay for golf at ${place(where)}`,
+    greeting: `Hi ${booking.name},`,
+    paragraphs: [
+      `We tried to charge the rest of the green fees, ${formatPrice(input.owingCents)}, to your card for ${teeWhen(booking.startTime)} at ${place(where)}, but it was declined.`,
+      `Please pay by ${teeWhen(input.payBy)} to keep the booking. If it isn't paid by then, we'll cancel it and refund everyone who's paid.`,
+    ],
+    link: { href: input.payLink, label: `Pay ${formatPrice(input.owingCents)}` },
+    after: [contactLine(where)],
+  });
+}
+
+/** To the club, when a booker's card is declined at the deadline. */
+export function teeCardDeclinedClubEmail(input: {
+  to: string;
+  booking: Booking;
+  where: TeeWhere;
+  owingCents: number;
+  payBy: Date;
+  sheetLink: string;
+}): EmailMessage {
+  const { booking, where } = input;
+  return message({
+    to: input.to,
+    subject: `Card declined: ${formatPrice(input.owingCents)} owing, ${teeWhen(booking.startTime)}`,
+    greeting: "Hello,",
+    paragraphs: [
+      `${booking.name}'s card was declined for the ${formatPrice(input.owingCents)} still owing on their booking at ${place(where)}, ${teeWhen(booking.startTime)}.`,
+      `They have until ${teeWhen(input.payBy)} to pay. If they don't, BookOn cancels the booking and refunds everyone who paid. You can also tick "Paid at the counter" if they pay you.`,
+    ],
+    link: { href: input.sheetLink, label: "Open the tee sheet" },
+  });
+}
+
+/** To the booker or a partner when a booking is cancelled and their payment given back. */
+export function teePayerRefundedEmail(input: {
+  to: string;
+  name: string;
+  booking: Booking;
+  where: TeeWhere;
+  refundCents: number;
+  why: "unpaid" | "cancelled";
+}): EmailMessage {
+  const { booking, where } = input;
+  return message({
+    to: input.to,
+    subject: `Booking cancelled: ${place(where)}, ${teeWhen(booking.startTime)}`,
+    greeting: `Hi ${input.name},`,
+    paragraphs: [
+      input.why === "unpaid"
+        ? `The tee time at ${place(where)} on ${teeWhen(booking.startTime)} wasn't fully paid in time, so it's been cancelled.`
+        : `${booking.name} has cancelled the tee time at ${place(where)} on ${teeWhen(booking.startTime)}.`,
+      input.refundCents > 0
+        ? `We've refunded your ${formatPrice(input.refundCents)}. It usually shows on your card within 5 to 10 business days.`
+        : null,
+    ],
+    after: [contactLine(where)],
+  });
+}
+
+/** To the club, when an unpaid split booking is cancelled at the deadline. */
+export function teeUnpaidCancelledClubEmail(input: {
+  to: string;
+  booking: Booking;
+  where: TeeWhere;
+  refundCents: number;
+  sheetLink: string;
+}): EmailMessage {
+  const { booking, where } = input;
+  return message({
+    to: input.to,
+    subject: `Cancelled, not paid: ${teeWhen(booking.startTime)}, ${booking.name}`,
+    greeting: "Hello,",
+    paragraphs: [
+      `${booking.name}'s booking for ${teeWhen(booking.startTime)} at ${place(where)} wasn't fully paid after their card was declined, so BookOn cancelled it. The spots are free again.`,
+      input.refundCents > 0
+        ? `Everyone who paid has been refunded, ${formatPrice(input.refundCents)} in all.`
+        : null,
+    ],
+    link: { href: input.sheetLink, label: "Open the tee sheet" },
   });
 }

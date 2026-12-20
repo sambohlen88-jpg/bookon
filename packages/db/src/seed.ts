@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { AreaId } from "@bookon/core";
 import type { Database } from "./client";
 import { COURSE_LOCATIONS } from "./course-locations";
+import { DIRECTORY_COURSES, type DirectoryCourse } from "./directory-courses";
 import { clubs, courses } from "./schema";
 
 type CourseSeed = Omit<typeof courses.$inferInsert, "id" | "clubId" | "createdAt" | "updatedAt">;
@@ -553,10 +554,12 @@ export const SEED_CLUBS: ClubSeed[] = [
         platformConfig: { baseUrl: "https://springs.quick18.com" },
         websiteUrl: "https://springs.quick18.com",
         bookingUrl: "https://springs.quick18.com/teetimes/searchmatrix",
-        enabled: false,
+        enabled: true,
         bookingWindowDays: 14,
         notes:
-          "Quick18. Parses correctly from a 2025 saved page; not yet checked live. Owner to run a check.",
+          "Quick18. Parses correctly from a 2025 saved page; not yet checked live. Owner to run a check. " +
+          "Listed with a link only from Milestone 32. Golf WA lists Armadale Public Golf Club at the same " +
+          "address (629 Forrest Road, Forrestdale, armadalegolf.club): owner to confirm the name.",
       },
     ],
   },
@@ -571,16 +574,51 @@ export const SEED_CLUBS: ClubSeed[] = [
         holes: 9,
         platform: "quick18",
         platformConfig: { baseUrl: "https://lakeclaremont.quick18.com" },
-        websiteUrl: "https://lakeclaremont.quick18.com",
+        websiteUrl: "https://www.lakeclaremontgolf.com/",
         bookingUrl: "https://lakeclaremont.quick18.com/teetimes/searchmatrix",
-        enabled: false,
+        enabled: true,
         bookingWindowDays: 14,
-        notes: "Quick18, 9 holes. Not yet checked live. Owner to run a check.",
+        notes:
+          "Quick18, 9 holes. Not yet checked live. Owner to run a check. Listed with a link only from " +
+          "Milestone 32; website from Golf WA's club directory.",
       },
     ],
   },
   ...YGB_VENUES,
+  ...DIRECTORY_COURSES.map(directoryClub),
 ];
+
+/** A Perth course BookOn lists and links to, but doesn't read (Milestone 32). */
+function directoryClub(c: DirectoryCourse): ClubSeed {
+  return {
+    name: c.name,
+    slug: c.slug,
+    courses: [
+      {
+        name: c.name,
+        slug: c.slug,
+        suburb: c.suburb,
+        holes: c.holes,
+        platform: "manual",
+        platformConfig: {},
+        websiteUrl: c.website,
+        bookingUrl: c.website,
+        enabled: true,
+        membersClub: c.membersClub,
+        notes: c.notes,
+      },
+    ],
+  };
+}
+
+/**
+ * The courses BookOn read before the permission switch existed (Milestone 32).
+ * They start with permission; every other course starts without it.
+ */
+const READ_BEFORE_M32 = new Set([
+  "hamersley",
+  ...YGB_VENUES.flatMap((club) => club.courses.map((c) => c.slug)),
+]);
 
 /** The owner's areas (18 October 2026, simplified 19 October). Admins can change a course's area afterwards. */
 export const SEED_AREAS: Record<string, AreaId> = {
@@ -631,19 +669,26 @@ export async function seed(db: Database): Promise<void> {
 
     for (const course of club.courses) {
       // Until the admin dashboard (Milestone 6) exists, this file decides which courses are on.
-      const place = COURSE_LOCATIONS[course.slug];
+      const listed = DIRECTORY_COURSES.find((c) => c.slug === course.slug);
+      const place = COURSE_LOCATIONS[course.slug] ?? listed;
       const where = {
-        area: SEED_AREAS[course.slug] ?? null,
+        area: SEED_AREAS[course.slug] ?? listed?.area ?? null,
         latitude: place?.latitude ?? null,
         longitude: place?.longitude ?? null,
       };
       await db
         .insert(courses)
-        .values({ ...course, ...where, clubId: row!.id })
+        .values({
+          ...course,
+          ...where,
+          clubId: row!.id,
+          // Milestone 32: a re-seed never changes these. They're the admin's call.
+          readTimes: READ_BEFORE_M32.has(course.slug),
+        })
         .onConflictDoUpdate({
           target: courses.slug,
           set: {
-            ...course,
+            ...withoutAdminChoices(course),
             clubId: row!.id,
             updatedAt: sql`now()`,
             // Only fill these in: an admin may have changed them.
@@ -654,6 +699,11 @@ export async function seed(db: Database): Promise<void> {
         });
     }
   }
+}
+
+/** A course's seed values without the ones an admin decides after it's added. */
+function withoutAdminChoices({ membersClub: _membersClub, ...course }: CourseSeed): CourseSeed {
+  return course;
 }
 
 /**

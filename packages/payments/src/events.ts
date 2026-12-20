@@ -3,14 +3,15 @@ import {
   markEntryAbandoned,
   markMpEntryAbandoned,
   markTeeBookingAbandoned,
+  markTeePaymentAbandoned,
   mpEntryByCheckout,
   setClubPaymentsReady,
-  teeBookingByCheckout,
+  teePaymentByCheckout,
 } from "@bookon/db";
 import { entryPaid } from "./club-events";
 import type { PaymentContext } from "./context";
 import { mpEntryPaid } from "./matchplay";
-import { teeBookingPaid } from "./tee-bookings";
+import { teeCheckoutPaid, teePaymentPaid } from "./tee-bookings";
 import type { WebhookEvent } from "./provider";
 
 /** Act on a webhook from Stripe, for an event entry, a match play entry or a tee booking. */
@@ -27,9 +28,15 @@ export async function handlePaymentEvent(ctx: PaymentContext, event: WebhookEven
         await mpEntryPaid(ctx, mp.id, event.paymentId);
         return;
       }
-      // A tee time booked on a club's own page (Milestone 31).
-      const tee = await teeBookingByCheckout(ctx.db, event.checkoutId);
-      if (tee) await teeBookingPaid(ctx, tee.id, event.paymentId);
+      // A tee time booked on a club's own page (Milestone 31), or a share of one (Milestone 32).
+      const tee = await teePaymentByCheckout(ctx.db, event.checkoutId);
+      if (!tee) return;
+      // The booker's split checkout keeps a card, which only the full checkout shows.
+      if (tee.role === "booker") {
+        const booking = await teeCheckoutPaid(ctx, tee);
+        if (booking) return;
+      }
+      await teePaymentPaid(ctx, tee.id, event.paymentId);
       return;
     }
     case "checkout.expired": {
@@ -43,8 +50,10 @@ export async function handlePaymentEvent(ctx: PaymentContext, event: WebhookEven
         await markMpEntryAbandoned(ctx.db, mp.id);
         return;
       }
-      const tee = await teeBookingByCheckout(ctx.db, event.checkoutId);
-      if (tee) await markTeeBookingAbandoned(ctx.db, tee.id, ctx.now);
+      const tee = await teePaymentByCheckout(ctx.db, event.checkoutId);
+      if (!tee) return;
+      await markTeePaymentAbandoned(ctx.db, tee.id);
+      if (tee.role === "booker") await markTeeBookingAbandoned(ctx.db, tee.bookingId, ctx.now);
       return;
     }
     case "account.updated":

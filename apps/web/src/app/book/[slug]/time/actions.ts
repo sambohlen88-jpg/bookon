@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { isPayChoice, parseAmountCents } from "@bookon/core";
 import { clubBySlug } from "@bookon/db";
 import { BookingProblem, PaymentError, startTeeCheckout } from "@bookon/payments";
 import { currentUser } from "@/lib/auth";
@@ -31,6 +32,9 @@ export async function startBooking(_state: BookState, formData: FormData): Promi
     .filter(Boolean)
     .join(", ");
   const user = await currentUser();
+  // Milestone 32: how the booker pays. The first player is the booker.
+  const pay = field("pay");
+  const bookerType = String(formData.getAll("type")[0] ?? "adult");
   let url: string;
   try {
     url = await startTeeCheckout(ctx, {
@@ -46,6 +50,10 @@ export async function startBooking(_state: BookState, formData: FormData): Promi
       phone: field("phone"),
       email: field("email"),
       userId: user?.id ?? null,
+      payChoice: isPayChoice(pay) ? pay : "full",
+      customCents: parseAmountCents(field("amount")),
+      bookerType,
+      partnerEmails: formData.getAll("partnerEmail").map(String),
     });
   } catch (error) {
     if (error instanceof BookingProblem || error instanceof PaymentError)

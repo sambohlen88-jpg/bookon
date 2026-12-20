@@ -1,11 +1,27 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AREAS, formatAgo } from "@bookon/core";
-import { cannotSwitchOn, listChangeLog, listCoursesForAdmin, listFetchRuns } from "@bookon/db";
-import { saveCourse, toggleCourse } from "@/app/admin/actions";
-import { PageTitle, Pill, panel, tableClass, tdClass, thClass } from "@/components/admin/ui";
-import { Field, Select, TextArea } from "@/components/form";
-import { Notice, primaryButton, secondaryButton } from "@/components/ui";
+import { AREAS, PAUSED_PLATFORMS, formatAgo, hasLiveTimes } from "@bookon/core";
+import {
+  cannotBookOnBookOn,
+  cannotReadTimes,
+  cannotSwitchOn,
+  listChangeLog,
+  listCoursesForAdmin,
+  listFetchRuns,
+} from "@bookon/db";
+import {
+  allowReadingTimes,
+  hideCourseFromSite,
+  saveCourse,
+  showCourseOnSite,
+  startBookingThroughBookOn,
+  stopBookingThroughBookOn,
+  stopReadingTimes,
+} from "@/app/admin/actions";
+import { CourseSwitch } from "@/components/admin/course-switch";
+import { PageTitle, panel, tableClass, tdClass, thClass } from "@/components/admin/ui";
+import { Checkbox, Field, Select, TextArea } from "@/components/form";
+import { Notice, primaryButton } from "@/components/ui";
 import { requireAdmin } from "@/lib/access";
 import { PROBLEM_LABEL } from "@/lib/check-problems";
 import { getDb } from "@/lib/db";
@@ -19,14 +35,17 @@ export default async function CourseAdminPage({
 }) {
   await requireAdmin();
   const { slug } = await params;
-  const { error, saved } = await searchParams;
+  const { error, saved, added } = await searchParams;
   const db = getDb();
   const now = new Date();
   const course = (await listCoursesForAdmin(db, now)).find((c) => c.slug === slug);
   if (!course) notFound();
   const runs = await listFetchRuns(db, course.id, 10);
   const log = await listChangeLog(db, { courseId: course.id, limit: 20 });
-  const blocked = cannotSwitchOn(course, Boolean(course.health.lastSuccessAt));
+  const blocked = cannotSwitchOn(course);
+  const readBlocked = cannotReadTimes(course);
+  const bookonBlocked = await cannotBookOnBookOn(db, course);
+  const paused = PAUSED_PLATFORMS.includes(course.platform);
   const when = (d: Date) =>
     d.toLocaleString("en-AU", {
       timeZone: "Australia/Perth",
@@ -56,6 +75,13 @@ export default async function CourseAdminPage({
           <Notice tone="warning">{error}</Notice>
         </div>
       )}
+      {added && (
+        <div className="mb-4">
+          <Notice tone="info">
+            Added. Check the details and add its location, then switch it on.
+          </Notice>
+        </div>
+      )}
       {saved && (
         <div className="mb-4">
           <Notice tone="info">Saved.</Notice>
@@ -65,23 +91,68 @@ export default async function CourseAdminPage({
       <div className="grid gap-4 md:grid-cols-2">
         <section className={panel} aria-labelledby="onsite">
           <h2 id="onsite" className="text-lg font-semibold">
-            On the site
+            Switches
           </h2>
-          <p className="mt-2">
-            <Pill tone={course.enabled ? "good" : "muted"}>{course.enabled ? "On" : "Off"}</Pill>
-          </p>
-          {!course.enabled && blocked && <p className="mt-2 text-sm text-muted">{blocked}</p>}
-          <form action={toggleCourse} className="mt-3">
-            <input type="hidden" name="slug" value={course.slug} />
-            <input type="hidden" name="on" value={course.enabled ? "0" : "1"} />
-            <button
-              type="submit"
-              disabled={!course.enabled && Boolean(blocked)}
-              className={`${course.enabled ? secondaryButton : primaryButton} disabled:opacity-50`}
-            >
-              {course.enabled ? "Switch off" : "Switch on"}
-            </button>
-          </form>
+          <div className="mt-3 flex flex-col gap-4">
+            <div>
+              <h3 className="font-medium">On the site</h3>
+              <p className="mb-2 text-sm text-muted">
+                Listed in the directory, with a link to the club&apos;s website.
+              </p>
+              <CourseSwitch
+                label="On the site"
+                slug={course.slug}
+                on={course.enabled}
+                turnOn={showCourseOnSite}
+                turnOff={hideCourseFromSite}
+                blocked={blocked}
+              />
+            </div>
+            <div>
+              <h3 className="font-medium">Permission to read their tee times</h3>
+              <p className="mb-2 text-sm text-muted">
+                The club has agreed. BookOn reads their booking page and shows live times. Off,
+                golfers get a link to the club.
+              </p>
+              <CourseSwitch
+                label="Permission to read their tee times"
+                slug={course.slug}
+                on={course.readTimes}
+                turnOn={allowReadingTimes}
+                turnOff={stopReadingTimes}
+                blocked={readBlocked}
+              />
+              {course.readTimes && paused && (
+                <p className="mt-2 text-sm text-warning-fg">
+                  {course.platform === "miclub" ? "MiClub" : course.platform} reading is paused, so
+                  BookOn won&apos;t read this course until that changes (docs/platforms.md).
+                </p>
+              )}
+              {course.readTimes && course.bookonBooking && (
+                <p className="mt-2 text-sm text-muted">
+                  Not used while the club books through BookOn: its times come from BookOn.
+                </p>
+              )}
+              {course.readTimes && !paused && !hasLiveTimes(course.platform) && (
+                <p className="mt-2 text-sm text-muted">BookOn can&apos;t read this platform yet.</p>
+              )}
+            </div>
+            <div>
+              <h3 className="font-medium">Booking available through BookOn</h3>
+              <p className="mb-2 text-sm text-muted">
+                The club runs on BookOn&apos;s tee sheet. Its times come from there and golfers book
+                and pay on BookOn. Times show after the worker&apos;s next check.
+              </p>
+              <CourseSwitch
+                label="Booking available through BookOn"
+                slug={course.slug}
+                on={course.bookonBooking}
+                turnOn={startBookingThroughBookOn}
+                turnOff={stopBookingThroughBookOn}
+                blocked={bookonBlocked}
+              />
+            </div>
+          </div>
         </section>
         <section className={panel} aria-labelledby="health">
           <h2 id="health" className="text-lg font-semibold">
@@ -206,6 +277,9 @@ export default async function CourseAdminPage({
           defaultValue={JSON.stringify(course.platformConfig, null, 2)}
           hint="What the reader needs, such as the MiClub address and booking resource id. Copy the shape from a working course of the same system."
         />
+        <Checkbox name="membersClub" value="yes" defaultChecked={course.membersClub}>
+          Members&apos; club: golfers see &ldquo;Members&apos; club, contact the club&rdquo;
+        </Checkbox>
         <TextArea
           label="Notes"
           name="notes"

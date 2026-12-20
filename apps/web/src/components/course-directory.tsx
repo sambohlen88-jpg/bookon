@@ -28,6 +28,8 @@ export interface DirectoryCourse {
   next: string | null;
   /** BookOn shows live times here; otherwise golfers book with the club (Milestone 29). */
   live: boolean;
+  /** A private members' club: visitors contact the club (Milestone 32). */
+  membersClub: boolean;
   /** The next free time, as milliseconds, for sorting. */
   firstStart: number | null;
   /** The cheapest free time this week, when the club shows prices. */
@@ -228,7 +230,12 @@ export function CourseDirectory({
                           : "Price at club"
                         : sort === "available" && c.next
                           ? `${c.freeTimes} free ${c.freeTimes === 1 ? "time" : "times"} this week`
-                          : (c.next ?? (c.live ? "Nothing free this week" : "Book with the club"))}
+                          : (c.next ??
+                            (c.live
+                              ? "Nothing free this week"
+                              : c.membersClub
+                                ? "Members' club, contact the club"
+                                : "Book with the club"))}
                     </p>
                     <RatingBadge summary={c.rating} className="mt-0.5" />
                   </div>

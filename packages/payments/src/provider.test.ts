@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import Stripe from "stripe";
 import { describe, expect, it } from "vitest";
-import { PaymentError, PracticePayments, StripePayments, usableAccount } from "./provider";
+import {
+  PRACTICE_CARD,
+  PRACTICE_DECLINED_CARD,
+  PaymentError,
+  PracticePayments,
+  StripePayments,
+  usableAccount,
+} from "./provider";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`../fixtures/stripe/${name}.json`, import.meta.url), "utf8");
@@ -76,6 +83,7 @@ describe("StripePayments", () => {
     expect(await open.stripe.checkout("cs_test_a1entry")).toEqual({
       status: "open",
       paymentId: null,
+      card: null,
     });
     const paid = fakeStripe({
       "GET /v1/checkout/sessions/cs_test_a1entry": fixture("checkout-session-complete"),
@@ -83,6 +91,110 @@ describe("StripePayments", () => {
     expect(await paid.stripe.checkout("cs_test_a1entry")).toEqual({
       status: "complete",
       paymentId: "pi_3Qentry",
+      card: null,
+    });
+  });
+
+  it("keeps the booker's card when a split checkout asks it to (Milestone 32)", async () => {
+    const { calls, stripe } = fakeStripe({
+      "POST /v1/checkout/sessions": fixture("checkout-session-open"),
+      "GET /v1/checkout/sessions/cs_test_b1split": fixture("checkout-session-saved-card"),
+    });
+    const note =
+      "If your playing partners haven't paid by Wed 23 Dec, 9:04 am, we'll charge the rest ($71) to this card.";
+    await stripe.createCheckout({
+      bookingId: "payment-row-id",
+      description: "Green fees at Sample Park, your part",
+      priceCents: 3900,
+      feeCents: 0,
+      accountId: "acct_1Qsample",
+      email: "robin@example.com",
+      successUrl: "http://localhost:3000/booking/abc?paid=1",
+      cancelUrl: "http://localhost:3000/book/sample-park",
+      expiresAt: new Date("2026-12-20T02:30:00Z"),
+      saveCard: note,
+    });
+    const { body } = calls[0]!;
+    expect(body.get("customer_creation")).toBe("always");
+    expect(body.get("payment_intent_data[setup_future_usage]")).toBe("off_session");
+    expect(body.get("custom_text[submit][message]")).toBe(note);
+    expect(body.get("payment_intent_data[application_fee_amount]")).toBeNull();
+
+    expect(await stripe.checkout("cs_test_b1split")).toEqual({
+      status: "complete",
+      paymentId: "pi_3Qbooker",
+      card: { customerId: "cus_Qrobin", cardId: "pm_1Qrobincard" },
+    });
+    expect(calls[1]!.path).toBe("/v1/checkout/sessions/cs_test_b1split");
+  });
+
+  it("charges a saved card with the golfer away, and hears a decline as an answer", async () => {
+    const charge = {
+      customerId: "cus_Qrobin",
+      cardId: "pm_1Qrobincard",
+      amountCents: 7100,
+      accountId: "acct_1Qsample",
+      description: "The rest of the green fees",
+      reference: "card-payment-row-id",
+      key: "tee-card-b1-3900",
+    };
+    const ok = fakeStripe({ "POST /v1/payment_intents": fixture("payment-intent-off-session") });
+    expect(await ok.stripe.chargeSavedCard(charge)).toEqual({
+      ok: true,
+      paymentId: "pi_3Qcardrest",
+    });
+    const { body, idempotencyKey } = ok.calls[0]!;
+    expect(body.get("off_session")).toBe("true");
+    expect(body.get("confirm")).toBe("true");
+    expect(body.get("customer")).toBe("cus_Qrobin");
+    expect(body.get("payment_method")).toBe("pm_1Qrobincard");
+    expect(body.get("amount")).toBe("7100");
+    expect(body.get("transfer_data[destination]")).toBe("acct_1Qsample");
+    expect(body.get("application_fee_amount")).toBeNull();
+    expect(idempotencyKey).toBe("tee-card-b1-3900");
+
+    const declined = fakeStripe({
+      "POST /v1/payment_intents": { status: 402, body: fixture("error-card-declined") },
+    });
+    expect(await declined.stripe.chargeSavedCard(charge)).toEqual({
+      ok: false,
+      reason: "Your card has insufficient funds.",
+    });
+  });
+
+  it("removes a saved card, and doesn't mind if it's already gone", async () => {
+    const { calls, stripe } = fakeStripe({
+      "POST /v1/payment_methods/pm_1Qrobincard/detach": fixture("payment-method-detached"),
+    });
+    await stripe.forgetCard("pm_1Qrobincard");
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "POST /v1/payment_methods/pm_1Qrobincard/detach",
+    ]);
+    const gone = fakeStripe({
+      "POST /v1/payment_methods/pm_1Qrobincard/detach": {
+        status: 400,
+        body: fixture("error-payment-method-gone"),
+      },
+    });
+    await expect(gone.stripe.forgetCard("pm_1Qrobincard")).resolves.toBeUndefined();
+  });
+
+  it("practice cards work, or are declined, as the practice checkout chose", async () => {
+    const practice = new PracticePayments("http://localhost:3000");
+    const charge = {
+      customerId: "practice_cus",
+      amountCents: 7100,
+      accountId: "practice_acct",
+      description: "Rest",
+      reference: "row",
+      key: "k",
+    };
+    expect(await practice.chargeSavedCard({ ...charge, cardId: PRACTICE_CARD })).toMatchObject({
+      ok: true,
+    });
+    expect(await practice.chargeSavedCard({ ...charge, cardId: PRACTICE_DECLINED_CARD })).toEqual({
+      ok: false,
+      reason: "Your card was declined.",
     });
   });
 

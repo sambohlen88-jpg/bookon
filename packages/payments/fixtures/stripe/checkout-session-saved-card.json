@@ -1,0 +1,27 @@
+{
+  "id": "cs_test_b1split",
+  "object": "checkout.session",
+  "mode": "payment",
+  "status": "complete",
+  "payment_status": "paid",
+  "customer": "cus_Qrobin",
+  "payment_intent": {
+    "id": "pi_3Qbooker",
+    "object": "payment_intent",
+    "amount": 3900,
+    "currency": "aud",
+    "status": "succeeded",
+    "customer": "cus_Qrobin",
+    "payment_method": "pm_1Qrobincard",
+    "setup_future_usage": "off_session",
+    "transfer_data": { "destination": "acct_1Qsample" },
+    "metadata": { "booking": "payment-row-id" }
+  },
+  "amount_total": 3900,
+  "currency": "aud",
+  "client_reference_id": "payment-row-id",
+  "customer_email": "robin@example.com",
+  "expires_at": 1792901800,
+  "url": null,
+  "metadata": { "booking": "payment-row-id" }
+}

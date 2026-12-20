@@ -78,6 +78,10 @@ class RecordingPayments implements PaymentProvider {
   readWebhook(): never {
     throw new Error("not used");
   }
+  async chargeSavedCard(): Promise<never> {
+    throw new Error("not used");
+  }
+  async forgetCard() {}
 }
 
 class Inbox implements Mailer {

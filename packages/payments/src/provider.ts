@@ -38,7 +38,32 @@ export interface PaymentProvider {
   refund(paymentId: string, options?: RefundOptions): Promise<void>;
   /** Check a webhook really came from the provider and read it. Throws if it didn't. */
   readWebhook(body: string, signature: string | null): WebhookEvent;
+  /**
+   * Charge a card saved at checkout (`saveCard`), with the golfer away (Milestone 32: the rest
+   * of a split booking at the deadline). A declined card is an answer, not an error.
+   */
+  chargeSavedCard(input: SavedCardCharge): Promise<SavedCardResult>;
+  /** Remove a saved card once the booking no longer needs it. */
+  forgetCard(cardId: string): Promise<void>;
 }
+
+export interface SavedCard {
+  customerId: string;
+  cardId: string;
+}
+
+export interface SavedCardCharge extends SavedCard {
+  amountCents: number;
+  /** The club's account, which gets the money. */
+  accountId: string;
+  description: string;
+  /** Our payment row, for Stripe's records. */
+  reference: string;
+  /** Stops the same charge going through twice. */
+  key: string;
+}
+
+export type SavedCardResult = { ok: true; paymentId: string } | { ok: false; reason: string };
 
 export interface RefundOptions {
   amountCents?: number;
@@ -68,12 +93,19 @@ export interface CheckoutInput {
    * card, to be charged or let go later, for a booking someone must confirm.
    */
   capture?: "manual" | "automatic";
+  /**
+   * Milestone 32: keep the card to charge later, with these words agreeing to it shown above
+   * the Pay button.
+   */
+  saveCard?: string;
 }
 
 export interface CheckoutState {
   status: "open" | "complete" | "expired";
   /** The held payment, once the golfer has paid. */
   paymentId: string | null;
+  /** The card kept for later, when the checkout saved one. */
+  card?: SavedCard | null;
 }
 
 export type WebhookEvent =
@@ -87,6 +119,10 @@ export class PaymentError extends Error {}
 
 /** Practice accounts and payments start with this, so real Stripe never sees them. */
 export const PRACTICE_PREFIX = "practice_";
+
+/** Practice saved cards (Milestone 32): one that works at the deadline, and one that's declined. */
+export const PRACTICE_CARD = `${PRACTICE_PREFIX}pm_card`;
+export const PRACTICE_DECLINED_CARD = `${PRACTICE_PREFIX}pm_declined`;
 
 /** Whether this provider can take payments for the account. */
 export function usableAccount(provider: PaymentProvider, accountId: string | null): boolean {
@@ -197,7 +233,14 @@ export class StripePayments implements PaymentProvider {
                 ]
               : []),
           ],
+          ...(input.saveCard
+            ? {
+                customer_creation: "always" as const,
+                custom_text: { submit: { message: input.saveCard } },
+              }
+            : {}),
           payment_intent_data: {
+            ...(input.saveCard ? { setup_future_usage: "off_session" as const } : {}),
             capture_method: input.capture ?? "automatic",
             ...(input.feeCents > 0 ? { application_fee_amount: input.feeCents } : {}),
             transfer_data: { destination: input.accountId },
@@ -221,9 +264,46 @@ export class StripePayments implements PaymentProvider {
 
   async checkout(id: string): Promise<CheckoutState> {
     const session = await this.call("check the payment", () =>
-      this.stripe.checkout.sessions.retrieve(id),
+      this.stripe.checkout.sessions.retrieve(id, { expand: ["payment_intent"] }),
     );
     return checkoutState(session);
+  }
+
+  async chargeSavedCard(input: SavedCardCharge): Promise<SavedCardResult> {
+    try {
+      const intent = await this.stripe.paymentIntents.create(
+        {
+          amount: input.amountCents,
+          currency: "aud",
+          customer: input.customerId,
+          payment_method: input.cardId,
+          off_session: true,
+          confirm: true,
+          transfer_data: { destination: input.accountId },
+          description: input.description,
+          metadata: { payment: input.reference },
+        },
+        { idempotencyKey: input.key },
+      );
+      if (intent.status === "succeeded") return { ok: true, paymentId: intent.id };
+      return { ok: false, reason: "The card wasn't charged." };
+    } catch (error) {
+      // A decline, or the bank wanting the golfer there to approve it.
+      if (error instanceof Stripe.errors.StripeCardError)
+        return { ok: false, reason: error.message || "The card was declined." };
+      console.error("[payments] Stripe couldn't charge the saved card", error);
+      throw new PaymentError("Stripe couldn't charge the saved card. We'll try again shortly.");
+    }
+  }
+
+  async forgetCard(cardId: string): Promise<void> {
+    try {
+      await this.stripe.paymentMethods.detach(cardId);
+    } catch (error) {
+      // Already gone is fine.
+      if (error instanceof Stripe.errors.StripeInvalidRequestError) return;
+      throw new PaymentError("Stripe couldn't remove the saved card.");
+    }
   }
 
   async expireCheckout(id: string): Promise<void> {
@@ -303,7 +383,19 @@ function checkoutState(session: Stripe.Checkout.Session): CheckoutState {
     typeof session.payment_intent === "string"
       ? session.payment_intent
       : (session.payment_intent?.id ?? null);
+  const intent = typeof session.payment_intent === "object" ? session.payment_intent : null;
+  const customerId =
+    typeof session.customer === "string" ? session.customer : (session.customer?.id ?? null);
+  const cardId =
+    typeof intent?.payment_method === "string"
+      ? intent.payment_method
+      : (intent?.payment_method?.id ?? null);
+  const card =
+    session.status === "complete" && intent?.setup_future_usage && customerId && cardId
+      ? { customerId, cardId }
+      : null;
   return {
+    card,
     status:
       session.status === "complete"
         ? "complete"
@@ -360,6 +452,15 @@ export class PracticePayments implements PaymentProvider {
   async capture(): Promise<void> {}
   async release(): Promise<void> {}
   async refund(): Promise<void> {}
+
+  /** The practice checkout picks a card that will work later, or one that will be declined. */
+  async chargeSavedCard(input: SavedCardCharge): Promise<SavedCardResult> {
+    if (input.cardId === PRACTICE_DECLINED_CARD)
+      return { ok: false, reason: "Your card was declined." };
+    return { ok: true, paymentId: `${PRACTICE_PREFIX}pi_card_${input.reference}` };
+  }
+
+  async forgetCard(): Promise<void> {}
 
   readWebhook(): WebhookEvent {
     throw new PaymentError("Practice payments don't send webhooks");

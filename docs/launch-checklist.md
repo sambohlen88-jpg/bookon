@@ -15,6 +15,11 @@ Things that must be done before BookOn launches publicly (SPEC section 11: the l
   - the privacy policy covers what online booking keeps: golfers' names, emails and mobiles for the club, passkeys (a public key only, never a fingerprint or face) and signed-in devices (the browser and system name)
   - one real Stripe test-mode run on the hosted site: a booking, a golfer cancel, a part refund and a club cancel, checking the money lands in and leaves the club's account and BookOn's account is untouched
   - passkeys work on bookon.au; a club's own domain (club websites) will need its own
+- [ ] **Split payments (Milestone 32) before a pilot takes real money:**
+  - the card-charge wording above Pay and on Stripe's page ("If your playing partners haven't paid by …, we'll charge the rest ($X) to this card.") and the line in the small print, reviewed by a lawyer, and covered in the golfer booking terms on `/terms`
+  - one Stripe test-mode run on the hosted site: a booker paying their share, a partner paying, the rest charged to the saved card at the deadline, a declined card at the deadline (pick a Stripe test card that saves but declines later charges) and the 12-hour cancel and refunds, checking the money lands in the club's account
+  - ask Stripe whether the saved card should sit on the club's account rather than BookOn's (docs/m32-review.md)
+- [ ] **Check the new Perth course list (Milestone 32)** in `docs/m32-review.md` (names, websites, members' clubs, hole counts for The Vines, Wanneroo and Marri Park, and whether The Springs is Armadale Public Golf Club), then run `pnpm db:seed` against the hosted database.
 - [ ] Coaching was removed in Milestone 29. The worker drops its tables when it next starts (migration `0023_remove_coaching`), including any coach listings on the hosted database. Nothing to do unless you want a copy first: if so, export the coach tables from Supabase before the next deploy.
 
 ## Platform access (owner asked to be reminded)

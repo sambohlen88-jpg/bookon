@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
   addClubMember,
+  addDirectoryCourse,
   approveClubApplication,
   clubApplicationById,
   clubById,
@@ -14,8 +15,11 @@ import {
   normaliseEmail,
   removeClubMember,
   setClubPhotoStatus,
+  setCourseBookonBooking,
   setCourseEnabled,
+  setCourseReadTimes,
   updateCourse,
+  type Actor,
   type Course,
 } from "@bookon/db";
 import { isAreaId } from "@bookon/core";
@@ -172,6 +176,7 @@ export async function saveCourse(formData: FormData) {
       notes: text(formData, "notes", 2000),
       platform,
       platformConfig: platformConfig!,
+      membersClub: formData.get("membersClub") === "yes",
     },
     actor,
     new Date(),
@@ -180,17 +185,89 @@ export async function saveCourse(formData: FormData) {
   redirect(`/admin/courses/${slug}?saved=1`);
 }
 
-export async function toggleCourse(formData: FormData) {
+/** Milestone 32: add a course to the directory by hand. It starts off the site. */
+export async function addCourse(formData: FormData) {
+  const { actor } = await requireAdmin();
+  const back = (error: string): never =>
+    redirect(`/admin/courses/new?error=${encodeURIComponent(error)}`);
+  const name = text(formData, "name", 120);
+  const clubName = text(formData, "clubName", 120) ?? name;
+  const suburb = text(formData, "suburb", 80);
+  if (!name || !suburb) back("Add the course name and suburb.");
+  const websiteUrl = webAddress(text(formData, "websiteUrl", 400) ?? undefined);
+  if (!websiteUrl) back("Add the club's website.");
+  const bookingUrl = webAddress(text(formData, "bookingUrl", 400) ?? undefined);
+  const holes = Number(formData.get("holes"));
+  const kind = String(formData.get("kind"));
+  const area = String(formData.get("area") ?? "");
+  const { slug } = await addDirectoryCourse(
+    getDb(),
+    {
+      clubName: clubName!,
+      name: name!,
+      suburb: suburb!,
+      area: isAreaId(area) ? area : null,
+      holes: kind === "course" ? ([9, 18, 27, 36].includes(holes) ? holes : 18) : 0,
+      kind: kind === "simulator" || kind === "range" ? kind : "course",
+      websiteUrl: websiteUrl!,
+      bookingUrl: bookingUrl ?? websiteUrl!,
+      membersClub: formData.get("membersClub") === "yes",
+      notes: text(formData, "notes", 2000),
+    },
+    actor,
+    new Date(),
+  );
+  redirect(`/admin/courses/${slug}?added=1`);
+}
+
+/* Milestone 32: the switches on each course. Each decision has its own action. */
+
+type CourseSwitch = (
+  db: ReturnType<typeof getDb>,
+  course: NonNullable<Awaited<ReturnType<typeof courseBySlugForAdmin>>>,
+  on: boolean,
+  actor: Actor,
+  now: Date,
+) => Promise<{ ok: true } | { error: string }>;
+
+async function switchCourse(formData: FormData, set: CourseSwitch, on: boolean) {
   const { actor } = await requireAdmin();
   const db = getDb();
-  const slug = String(formData.get("slug"));
+  const slug = String(formData.get("slug") ?? "");
+  // Back to the list or the course's own page, never anywhere else.
+  const back = formData.get("back") === "list" ? "/admin/courses" : `/admin/courses/${slug}`;
   const course = await courseBySlugForAdmin(db, slug);
   if (!course) redirect("/admin/courses");
-  const result = await setCourseEnabled(db, course!, formData.get("on") === "1", actor, new Date());
+  const result = await set(db, course!, on, actor, new Date());
   revalidatePath("/", "layout");
+  const join = back.includes("?") ? "&" : "?";
   if ("error" in result)
-    redirect(`/admin/courses/${slug}?error=${encodeURIComponent(result.error)}`);
-  redirect(`/admin/courses/${slug}`);
+    redirect(`${back}${join}error=${encodeURIComponent(`${course!.name}: ${result.error}`)}`);
+  redirect(back);
+}
+
+export async function showCourseOnSite(formData: FormData) {
+  await switchCourse(formData, setCourseEnabled, true);
+}
+
+export async function hideCourseFromSite(formData: FormData) {
+  await switchCourse(formData, setCourseEnabled, false);
+}
+
+export async function allowReadingTimes(formData: FormData) {
+  await switchCourse(formData, setCourseReadTimes, true);
+}
+
+export async function stopReadingTimes(formData: FormData) {
+  await switchCourse(formData, setCourseReadTimes, false);
+}
+
+export async function startBookingThroughBookOn(formData: FormData) {
+  await switchCourse(formData, setCourseBookonBooking, true);
+}
+
+export async function stopBookingThroughBookOn(formData: FormData) {
+  await switchCourse(formData, setCourseBookonBooking, false);
 }
 
 export async function addMember(formData: FormData) {

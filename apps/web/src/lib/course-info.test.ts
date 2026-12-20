@@ -29,7 +29,15 @@ describe("course info", () => {
       .filter((s) => courseScenery(s) === "parkland");
     // Only these are parkland on purpose; anything else here was forgotten.
     expect(parklandByDefault.sort()).toEqual(
-      ["bunbury", "fremantle-public", "hamersley", "kwinana", "rockingham"].sort(),
+      [
+        "altone-park",
+        "bunbury",
+        "embleton",
+        "fremantle-public",
+        "hamersley",
+        "kwinana",
+        "rockingham",
+      ].sort(),
     );
     // Starting a database takes a few seconds when every package's tests run at once.
   }, 30_000);
